@@ -1,0 +1,15 @@
+{
+  "name": "litepanel",
+  "version": "3.0.0-rc.2",
+  "private": true,
+  "type": "module",
+  "description": "LitePanel 个人 Linux VPS 管理面板（零依赖）",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/",
+    "perf": "node scripts/perf-baseline.mjs"
+  }
+}

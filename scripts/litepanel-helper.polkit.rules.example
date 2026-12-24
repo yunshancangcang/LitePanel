@@ -1,0 +1,12 @@
+// 最小 polkit 规则示例：安装为 /etc/polkit-1/rules.d/50-litepanel-helper.rules（root:root 0644）。
+// 仅允许专用服务用户 litepanel-helper 对白名单单元执行 restart/reload；
+// 如 PANEL_SYSTEMD_SERVICES 还包含其他单元，请为每个单元显式添加分支，不要使用通配符。
+polkit.addRule(function (action, subject) {
+  if (action.id !== 'org.freedesktop.systemd1.manage-units') return;
+  if (subject.user !== 'litepanel-helper') return;
+  var unit = action.lookup('unit');
+  var verb = action.lookup('verb');
+  if (unit === 'caddy.service' && (verb === 'restart' || verb === 'reload')) {
+    return polkit.Result.YES;
+  }
+});

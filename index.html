@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>LitePanel 轻量 VPS 面板</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" stroke-width="1.5"/>
+            <path d="m8.5 12 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>LitePanel 轻量 VPS 面板</h1>
+          <p class="brand-sub"><span id="hostName">—</span><span class="sep">/</span><span id="platformLine">—</span></p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="host-picker">
+          <span class="sr-only">当前主机</span>
+          <select id="hostSelect" title="切换主机"></select>
+        </label>
+        <div class="live" id="liveBadge"><span class="pulse"></span><span id="liveText">连接中</span></div>
+        <div class="clock" id="clock">--:--:--</div>
+        <button class="btn" id="pauseBtn" type="button" aria-pressed="false">暂停刷新</button>
+        <button class="btn icon-btn" id="refreshBtn" type="button" title="立即刷新" aria-label="立即刷新">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button class="btn ghost" id="lockBtn" type="button">锁定 / 退出</button>
+      </div>
+    </header>
+
+    <div class="write-banner" id="writeBanner" hidden></div>
+
+    <nav class="tabs" id="tabs" role="tablist" aria-label="功能页签">
+      <button class="tab active" data-tab="overview" role="tab" type="button" aria-selected="true">概览</button>
+      <button class="tab" data-tab="files" role="tab" type="button" aria-selected="false">文件</button>
+      <button class="tab" data-tab="backups" role="tab" type="button" aria-selected="false">备份</button>
+      <button class="tab" data-tab="services" role="tab" type="button" aria-selected="false">服务</button>
+      <button class="tab" data-tab="docker" role="tab" type="button" aria-selected="false">Docker</button>
+      <button class="tab" data-tab="sites" role="tab" type="button" aria-selected="false">网站</button>
+      <button class="tab" data-tab="templates" role="tab" type="button" aria-selected="false">应用商店</button>
+      <button class="tab" data-tab="audit" role="tab" type="button" aria-selected="false">审计</button>
+      <button class="tab" data-tab="settings" role="tab" type="button" aria-selected="false">设置</button>
+    </nav>
+
+    <main>
+      <!-- 概览 -->
+      <section class="panel" id="panel-overview" data-panel="overview" role="tabpanel">
+        <div class="alert-banner" id="alertBanner" hidden></div>
+        <section class="overview" aria-label="资源概览">
+          <article class="card metric cpu-card">
+            <div class="card-head">
+              <span class="eyebrow">CPU</span>
+              <span class="chip" id="cpuCores">— 核</span>
+            </div>
+            <div class="metric-body">
+              <div class="gauge" id="cpuGauge" style="--value:0">
+                <div class="gauge-inner"><span id="cpuValue">--</span><span class="unit">%</span></div>
+              </div>
+              <div class="metric-copy">
+                <p class="metric-label">处理器使用率</p>
+                <p class="metric-note" id="cpuModel">正在采样…</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="card metric">
+            <div class="card-head">
+              <span class="eyebrow">内存</span>
+              <span class="chip" id="memTotal">—</span>
+            </div>
+            <div class="metric-value"><span id="memValue">--</span><span class="unit">%</span></div>
+            <div class="bar"><span id="memBar"></span></div>
+            <p class="metric-note" id="memDetail">—</p>
+          </article>
+
+          <article class="card metric">
+            <div class="card-head">
+              <span class="eyebrow">磁盘</span>
+              <span class="chip" id="diskTotal">—</span>
+            </div>
+            <div class="metric-value"><span id="diskValue">--</span><span class="unit">%</span></div>
+            <div class="bar"><span id="diskBar"></span></div>
+            <p class="metric-note" id="diskDetail">—</p>
+          </article>
+        </section>
+
+        <section class="split">
+          <article class="card uptime-card">
+            <div class="card-head">
+              <span class="eyebrow">运行时间</span>
+              <span class="chip" id="processUptime">面板 —</span>
+            </div>
+            <p class="big-text" id="uptimeValue">—</p>
+            <p class="metric-note">系统持续运行时间</p>
+            <div class="loads">
+              <div><span>1 分钟</span><strong id="load1">—</strong></div>
+              <div><span>5 分钟</span><strong id="load5">—</strong></div>
+              <div><span>15 分钟</span><strong id="load15">—</strong></div>
+            </div>
+            <p class="metric-note" id="loadNote">—</p>
+          </article>
+
+          <article class="card info-card">
+            <div class="card-head">
+              <span class="eyebrow">节点信息</span>
+              <span class="chip" id="nodeVersion">Node —</span>
+            </div>
+            <dl class="info-list">
+              <div><dt>主机名</dt><dd id="infoHost">—</dd></div>
+              <div><dt>系统</dt><dd id="infoPlatform">—</dd></div>
+              <div><dt>架构</dt><dd id="infoArch">—</dd></div>
+              <div><dt>CPU</dt><dd id="infoCpu">—</dd></div>
+              <div><dt>面板进程</dt><dd id="infoProcess">—</dd></div>
+            </dl>
+          </article>
+        </section>
+
+        <section class="card trend-card">
+          <div class="card-head trend-head">
+            <div>
+              <span class="eyebrow">资源趋势</span>
+              <p class="metric-note" id="trendNote">最近 60 秒 · 实时流式推送（失败自动回退 5 秒轮询）</p>
+            </div>
+            <div class="legend">
+              <span><i class="dot cpu"></i>CPU <b id="legendCpu">—</b></span>
+              <span><i class="dot mem"></i>内存 <b id="legendMem">—</b></span>
+              <select id="trendRange" aria-label="趋势时间范围">
+                <option value="live">实时（60 秒）</option>
+                <option value="1">最近 1 小时</option>
+                <option value="24">最近 24 小时</option>
+                <option value="168">最近 7 天</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-shell">
+            <div class="chart-y" aria-hidden="true">
+              <span>100%</span><span>75</span><span>50</span><span>25</span><span>0</span>
+            </div>
+            <div class="chart-main">
+              <svg id="trendChart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="CPU 与内存使用率趋势图">
+                <defs>
+                  <linearGradient id="cpuFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#54e3c4" stop-opacity="0.26"/>
+                    <stop offset="100%" stop-color="#54e3c4" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <g class="chart-grid">
+                  <line x1="0" y1="10" x2="600" y2="10"/>
+                  <line x1="0" y1="55" x2="600" y2="55"/>
+                  <line x1="0" y1="100" x2="600" y2="100"/>
+                  <line x1="0" y1="145" x2="600" y2="145"/>
+                  <line x1="0" y1="190" x2="600" y2="190"/>
+                </g>
+                <path id="cpuArea" class="chart-area" d=""/>
+                <polyline id="memLine" class="chart-line mem" points=""/>
+                <polyline id="cpuLine" class="chart-line cpu" points=""/>
+              </svg>
+              <div class="chart-x" aria-hidden="true"><span id="chartStart">—</span><span>现在</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card services-card" id="servicesCard" hidden>
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">SYSTEMD 服务</span>
+              <p class="metric-note">只读状态概览 · 日志与重启请前往“服务”页签</p>
+            </div>
+            <span class="chip" id="servicesCount">—</span>
+          </div>
+          <div class="services-list" id="servicesList"></div>
+        </section>
+
+        <section class="card stack" aria-label="每周可用性安全报表">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">WEEKLY REPORT</span>
+              <p class="metric-note" id="reportPeriod">最近 7 天可用性与安全报表</p>
+            </div>
+            <button class="btn small" id="reportRefreshBtn" type="button">刷新报表</button>
+          </div>
+          <div id="reportSummary" class="rows"></div>
+          <h3 class="section-title">安全与容灾提示</h3>
+          <div id="reportFindings" class="rows"></div>
+        </section>
+
+        <section class="card stack" id="fleetCard" aria-label="多机健康聚合">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">FLEET</span>
+              <p class="metric-note" id="fleetNote">可选多机聚合：中心只读拉取各节点健康、版本、备份与证书摘要；写操作请前往源站确认。</p>
+            </div>
+            <div class="row-actions">
+              <span class="chip" id="fleetSummary">—</span>
+              <button class="btn small" id="fleetRefreshBtn" type="button">立即聚合</button>
+            </div>
+          </div>
+          <div id="fleetList" class="rows"></div>
+          <form id="fleetForm" class="form-grid" autocomplete="off">
+            <label>节点名称<input id="fleetNameInput" type="text" maxlength="40" placeholder="例如：东京 VPS" required></label>
+            <label>只读地址<input id="fleetUrlInput" type="text" placeholder="https://panel.example.com 或 http://127.0.0.1:18766" required spellcheck="false"></label>
+            <label>节点只读令牌<input id="fleetTokenInput" type="password" autocomplete="new-password" placeholder="节点启动令牌（加密封存，仅用于只读拉取）" required></label>
+            <div class="form-actions"><button class="btn primary-sm" id="fleetAddBtn" type="submit">接入节点</button></div>
+          </form>
+        </section>
+      </section>
+
+      <!-- 文件 -->
+      <section class="panel" id="panel-files" data-panel="files" role="tabpanel" hidden>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">FILES</span>
+              <p class="metric-note">限定目录内浏览、新建、在线编辑、上传、下载、重命名/移动/复制、打包下载与可恢复删除；不跟随符号链接</p>
+            </div>
+            <div class="row-actions">
+              <span class="chip" id="fileDirChip">—</span>
+              <button class="btn small" id="fileRefreshBtn" type="button">刷新</button>
+            </div>
+          </div>
+          <div class="path-bar">
+            <button class="crumb" id="fileRootBtn" type="button">根目录</button>
+            <span id="fileCrumbs" class="crumbs"></span>
+          </div>
+          <div class="toolbar-inline">
+            <button class="btn" id="fileNewFileBtn" type="button">新建文件</button>
+            <button class="btn" id="fileNewDirBtn" type="button">新建文件夹</button>
+            <button class="btn" id="fileUploadBtn" type="button">上传文件</button>
+            <input id="fileUploadInput" type="file" multiple hidden>
+            <button class="btn" id="fileSelectAllBtn" type="button">全选</button>
+            <button class="btn" id="fileZipBtn" type="button">打包下载</button>
+            <button class="btn" id="fileMoveSelectedBtn" type="button">移动所选</button>
+            <button class="btn danger" id="fileDeleteSelectedBtn" type="button">删除所选</button>
+            <span class="chip" id="fileSelectionChip">已选 0 项</span>
+          </div>
+          <p class="hint" id="fileHint">正在加载…</p>
+          <div class="list-wrap"><div id="fileList" class="rows"></div></div>
+        </div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">TRASH</span>
+              <p class="metric-note" id="trashNote">回收站：删除的文件/文件夹在保留期内可恢复；仅普通文件与目录，拒绝符号链接</p>
+            </div>
+            <div class="row-actions">
+              <span class="chip" id="trashCount">—</span>
+              <button class="btn small" id="trashRefreshBtn" type="button">刷新</button>
+              <button class="btn small" id="trashPruneBtn" type="button">清理过期</button>
+              <button class="btn small danger" id="trashEmptyBtn" type="button">清空回收站</button>
+            </div>
+          </div>
+          <div class="list-wrap"><div id="trashList" class="rows"></div></div>
+        </div>
+      </section>
+
+      <!-- 备份 -->
+      <section class="panel" id="panel-backups" data-panel="backups" role="tabpanel" hidden>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">BACKUPS</span>
+              <p class="metric-note">受限文件目录归档（tar.gz）与 SQLite 在线备份，支持恢复到原路径</p>
+            </div>
+            <button class="btn small" id="backupRefreshBtn" type="button">刷新</button>
+          </div>
+          <div class="form-grid">
+            <label>备份类型
+              <select id="backupKind">
+                <option value="files">文件目录（tar.gz）</option>
+                <option value="sqlite">SQLite 数据库（sqlite3 .backup）</option>
+              </select>
+            </label>
+            <label>相对路径（相对受限文件目录）
+              <input id="backupPath" type="text" placeholder="留空 = 整个目录；SQLite 示例：data/app.db" autocomplete="off">
+            </label>
+            <label class="check"><input id="backupEncrypt" type="checkbox"> AES-256-GCM 加密（密钥文件独立保管）</label>
+            <label class="check"><input id="backupRemote" type="checkbox"> 同时上传异地目录并回读校验</label>
+            <div class="form-actions">
+              <button class="btn primary-sm" id="backupCreateBtn" type="button">立即备份</button>
+            </div>
+          </div>
+          <p class="hint" id="backupCreateHint">文件备份会跳过符号链接与特殊文件；SQLite 备份需要系统安装 <code>sqlite3</code> 命令。恢复前会自动做逐文件 SHA-256 校验并显示预览，执行前创建恢复前快照。加密备份需设置 <code>PANEL_BACKUP_KEY_FILE</code>；异地备份需管理员预挂载 <code>PANEL_BACKUP_REMOTE_DIR</code>。</p>
+          <p class="hint" id="backupProtectionNote">—</p>
+          <div id="backupList" class="rows"></div>
+          <h3 class="section-title">恢复前快照（可一键回退）</h3>
+          <div id="snapshotList" class="rows"></div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">SCHEDULE</span>
+              <p class="metric-note">面板进程内定时备份（非系统 cron），按计划自动创建并清理旧备份</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="check"><input id="schedEnabled" type="checkbox"> 启用定时备份</label>
+            <label>备份类型
+              <select id="schedKind">
+                <option value="files">文件目录</option>
+                <option value="sqlite">SQLite 数据库</option>
+              </select>
+            </label>
+            <label>相对路径<input id="schedPath" type="text" placeholder="留空 = 整个受限目录" autocomplete="off"></label>
+            <label>间隔（小时，1-168）<input id="schedInterval" type="number" min="1" max="168" step="1" value="24"></label>
+            <label>本地保留份数（1-30）<input id="schedRetention" type="number" min="1" max="30" step="1" value="7"></label>
+            <label class="check"><input id="schedEncrypt" type="checkbox"> 定时备份使用 AES-256-GCM 加密</label>
+            <label class="check"><input id="schedRemote" type="checkbox"> 上传异地并独立保留（远端失败不清理本地）</label>
+            <label>异地保留份数（1-30）<input id="schedRemoteRetention" type="number" min="1" max="30" step="1" value="7"></label>
+            <div class="form-actions">
+              <button class="btn" id="schedSaveBtn" type="button">保存计划</button>
+            </div>
+          </div>
+          <p class="hint" id="schedState">—</p>
+        </div>
+
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">DISASTER RECOVERY</span>
+              <p class="metric-note">恢复演练：在隔离沙箱中解密/解包并逐文件复核 SHA-256，不改动现有文件；灾难恢复清单：安装包与 <code>PANEL_*</code> 环境文件、数据目录、Caddy 配置、异地备份目录、必要时重置令牌</p>
+            </div>
+          </div>
+          <p class="hint" id="drillNote">尚无演练记录。</p>
+          <div id="drillList" class="rows"></div>
+        </div>
+      </section>
+
+      <!-- 服务 -->
+      <section class="panel" id="panel-services" data-panel="services" role="tabpanel" hidden>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">SYSTEMD</span>
+              <p class="metric-note">仅限启动时白名单内的服务：查看状态、日志，并可在开启写入后重启</p>
+            </div>
+            <div class="row-actions">
+              <span class="chip" id="svcCount">—</span>
+              <button class="btn small" id="svcRefreshBtn" type="button">刷新状态</button>
+            </div>
+          </div>
+          <p class="hint" id="svcNotice" hidden></p>
+          <div id="svcList" class="rows"></div>
+        </div>
+        <div class="card stack" id="svcLogCard" hidden>
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">JOURNAL</span>
+              <p class="metric-note" id="svcLogTitle">—</p>
+            </div>
+            <div class="row-actions">
+              <select id="svcLogLines" class="lines-select" aria-label="日志行数">
+                <option value="50">50 行</option>
+                <option value="100" selected>100 行</option>
+                <option value="200">200 行</option>
+                <option value="500">500 行</option>
+              </select>
+              <button class="btn small" id="svcLogRefreshBtn" type="button">重新读取</button>
+              <button class="btn small ghost" id="svcLogCloseBtn" type="button">关闭</button>
+            </div>
+          </div>
+          <p class="hint" id="svcLogHint">日志输出已限制大小并做敏感信息脱敏。</p>
+          <pre id="svcLog" class="logbox">尚未读取日志。</pre>
+        </div>
+      </section>
+
+      <!-- Docker -->
+      <section class="panel" id="panel-docker" data-panel="docker" role="tabpanel" hidden>
+        <div class="shop-switch"><button type="button" class="btn on" id="dockerMarketBtn" aria-controls="dockerShop" aria-expanded="false">Docker 商店</button><span class="hint">查看可安装的镜像、端口和数据卷</span></div>
+        <div id="dockerShop" class="shop" hidden></div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">DOCKER</span>
+              <p class="metric-note">仅限白名单容器：列表、日志、启动 / 停止 / 重启；不暴露 Docker 套接字</p>
+            </div>
+            <button class="btn small" id="dockerRefreshBtn" type="button">刷新列表</button>
+          </div>
+          <p class="hint" id="dockerNotice" hidden></p>
+          <div id="dockerList" class="rows"></div>
+        </div>
+        <div class="card stack" id="dockerLogCard" hidden>
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">CONTAINER LOGS</span>
+              <p class="metric-note" id="dockerLogTitle">—</p>
+            </div>
+            <div class="row-actions">
+              <select id="dockerLogLines" class="lines-select" aria-label="日志行数">
+                <option value="50">50 行</option>
+                <option value="100" selected>100 行</option>
+                <option value="200">200 行</option>
+                <option value="500">500 行</option>
+              </select>
+              <button class="btn small" id="dockerLogRefreshBtn" type="button">重新读取</button>
+              <button class="btn small ghost" id="dockerLogCloseBtn" type="button">关闭</button>
+            </div>
+          </div>
+          <p class="hint" id="dockerLogHint">日志输出已限制大小并做敏感信息脱敏。</p>
+          <pre id="dockerLog" class="logbox">尚未读取日志。</pre>
+        </div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">DOCKER 诊断</span>
+              <p class="metric-note">权限自检只读套接字元数据与当前用户组，不打开 Docker 套接字、不执行 sudo；单容器诊断输出白名单字段并脱敏</p>
+            </div>
+            <div class="row-actions">
+              <button class="btn small" id="dockerDoctorBtn" type="button">权限自检</button>
+              <button class="btn small" id="dockerRefreshBtn2" type="button">刷新列表</button>
+            </div>
+          </div>
+          <p class="hint preline" id="dockerDoctorNote">尚未检查。若当前进程无权访问 Docker 套接字，请由管理员把运行用户加入 docker 组并重启服务，或改用独立最小权限助手。</p>
+        </div>
+        <div class="card stack" id="dockerDiagCard" hidden>
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">CONTAINER DIAGNOSTICS</span>
+              <p class="metric-note" id="dockerDiagTitle">—</p>
+            </div>
+            <button class="btn small ghost" id="dockerDiagCloseBtn" type="button">关闭</button>
+          </div>
+          <p class="hint preline" id="dockerDiagNote">—</p>
+          <pre id="dockerDiag" class="logbox">尚未读取诊断信息。</pre>
+        </div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">COMPOSE 项目</span>
+              <p class="metric-note">仅操作 PANEL_COMPOSE_PROJECTS 预配受信项目：固定 --project-name/--project-directory/-f，拒绝 build/include/extends 与符号链接；更新前快照，失败自动回滚</p>
+            </div>
+            <button class="btn small" id="composeRefreshBtn" type="button">刷新项目</button>
+          </div>
+          <p class="hint preline" id="composeNotice">正在加载 Compose 项目…</p>
+          <div class="form-grid">
+            <label>受信项目<select id="composeSelect"></select></label>
+            <div class="form-actions">
+              <button class="btn small" id="composePsBtn" type="button">服务状态</button>
+              <button class="btn small" id="composeUpBtn" type="button">启动（up）</button>
+              <button class="btn small" id="composePullBtn" type="button">拉取镜像</button>
+              <button class="btn small" id="composeStopBtn" type="button">停止</button>
+              <button class="btn small" id="composeRestartBtn" type="button">重启</button>
+              <button class="btn small primary-sm" id="composeUpdateBtn" type="button">拉取并更新</button>
+              <button class="btn small danger" id="composeRollbackBtn" type="button">回滚快照</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>日志行数
+              <select id="composeLogLines" class="lines-select" aria-label="Compose 日志行数">
+                <option value="50">50 行</option>
+                <option value="100" selected>100 行</option>
+                <option value="200">200 行</option>
+                <option value="500">500 行</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button class="btn small" id="composeLogsBtn" type="button">读取日志</button>
+            </div>
+          </div>
+          <div id="composeList" class="rows"></div>
+          <p class="hint" id="composeHint">—</p>
+          <pre id="composeOutput" class="logbox">尚未读取 Compose 服务或日志。</pre>
+        </div>
+      </section>
+
+      <!-- 网站 -->
+      <section class="panel" id="panel-sites" data-panel="sites" role="tabpanel" hidden>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">CADDY REVERSE PROXY</span>
+              <p class="metric-note">生成域名反代到 127.0.0.1 端口的 Caddy 站点配置；写入前校验，失败自动回滚</p>
+            </div>
+            <button class="btn small" id="caddyRefreshBtn" type="button">刷新站点</button>
+          </div>
+          <div class="form-grid">
+            <label>域名<input id="caddyDomain" type="text" placeholder="app.example.com" autocomplete="off" spellcheck="false"></label>
+            <label>本地端口<input id="caddyPort" type="number" min="1" max="65535" step="1" value="3000"></label>
+            <label>TLS 模式
+              <select id="caddyTls">
+                <option value="auto">自动 HTTPS（auto）</option>
+                <option value="internal">内部自签证书（internal）</option>
+                <option value="off">仅 HTTP（off）</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button class="btn" id="caddyPreviewBtn" type="button">预览配置</button>
+              <button class="btn" id="caddyPreflightBtn" type="button">HTTPS 预检</button>
+              <button class="btn primary-sm" id="caddyApplyBtn" type="button">生成并校验</button>
+            </div>
+          </div>
+          <p class="hint" id="caddyNote">托管目录与说明加载中…</p>
+          <p class="hint preline" id="caddySystemNote">系统接入与证书扫描信息加载中…</p>
+          <pre id="caddyPreflight" class="logbox" hidden></pre>
+          <pre id="caddyPreview" class="logbox" hidden></pre>
+          <div id="caddyList" class="rows"></div>
+        </div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">CORAZA WAF</span>
+              <p class="metric-note">成熟 WAF（Coraza + OWASP CRS）观察/防护模式：只写托管片段并更新站点 import，写入后校验，失败自动回滚；需配置 PANEL_WAF_CRS_DIR</p>
+            </div>
+            <button class="btn small" id="wafRefreshBtn" type="button">刷新 WAF</button>
+          </div>
+          <p class="hint preline" id="wafNote">正在加载 WAF 状态…</p>
+          <div id="wafList" class="rows"></div>
+        </div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">GIT 静态站点</span>
+              <p class="metric-note">仅 PANEL_GIT_PROJECTS 预配受信仓库：只接受完整提交 SHA，git archive 隔离预览，不执行仓库脚本/构建/钩子；发布原子切换并可回滚</p>
+            </div>
+            <button class="btn small" id="siteRefreshBtn" type="button">刷新站点</button>
+          </div>
+          <p class="hint preline" id="siteNote">正在加载 Git 静态站点…</p>
+          <div class="form-grid">
+            <label>受信项目<select id="siteProject"></select></label>
+            <label>固定提交 SHA（40/64 位小写十六进制）<input id="siteCommit" type="text" placeholder="完整 commit SHA" autocomplete="off" spellcheck="false"></label>
+            <div class="form-actions">
+              <button class="btn small" id="sitePreviewBtn" type="button">创建隔离预览</button>
+              <button class="btn small danger" id="siteRollbackBtn" type="button">回滚上一发布</button>
+            </div>
+          </div>
+          <div id="siteList" class="rows"></div>
+          <p class="hint" id="siteHint">预览记录仅来自固定提交归档；发布与回滚均需二次确认并记录审计。</p>
+          <pre id="sitePreviewContent" class="logbox" hidden></pre>
+          <div id="sitePreviewList" class="rows"></div>
+        </div>
+      </section>
+
+      <!-- 模板 -->
+      <section class="panel" id="panel-templates" data-panel="templates" role="tabpanel" hidden>
+        <div id="appShop" class="shop"></div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">APP TEMPLATES</span>
+              <p class="metric-note">把常用草稿文件写入受限文件目录；不覆盖已有文件，也不会自动部署</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>模板<select id="tplSelect"></select></label>
+            <label>目标目录（相对受限文件目录）<input id="tplPath" type="text" placeholder="apps/demo" autocomplete="off"></label>
+            <div class="form-actions">
+              <button class="btn" id="tplPreviewBtn" type="button">查看内容</button>
+              <button class="btn primary-sm" id="tplApplyBtn" type="button">写入模板文件</button>
+            </div>
+          </div>
+          <p class="hint" id="tplDesc">—</p>
+          <div id="tplPreview" class="rows"></div>
+        </div>
+      </section>
+
+      <!-- 审计 -->
+      <section class="panel" id="panel-audit" data-panel="audit" role="tabpanel" hidden>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">AUDIT LOG</span>
+              <p class="metric-note">记录所有写操作与敏感操作的失败尝试（含只读拦截、确认失败、命令失败）</p>
+            </div>
+            <div class="row-actions">
+              <span class="chip" id="auditCount">—</span>
+              <button class="btn small" id="auditRefreshBtn" type="button">刷新</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>动作前缀<input id="auditAction" type="text" placeholder="例如 files. 或 backup.restore" autocomplete="off"></label>
+            <label>结果
+              <select id="auditOk">
+                <option value="">全部</option>
+                <option value="true">仅成功</option>
+                <option value="false">仅失败</option>
+              </select>
+            </label>
+            <label>起始时间<input id="auditFrom" type="datetime-local"></label>
+            <label>截止时间<input id="auditTo" type="datetime-local"></label>
+            <div class="form-actions">
+              <button class="btn primary-sm" id="auditFilterBtn" type="button">筛选</button>
+              <button class="btn" id="auditResetBtn" type="button">重置</button>
+              <button class="btn" id="auditVerifyBtn" type="button">校验哈希链</button>
+              <button class="btn" id="auditExportCsvBtn" type="button">导出 CSV</button>
+              <button class="btn" id="auditExportJsonBtn" type="button">导出 JSON</button>
+            </div>
+          </div>
+          <p class="hint" id="auditChainNote">—</p>
+          <p class="hint" id="auditNote">—</p>
+          <div class="row-actions">
+            <button class="btn small" id="auditPrevBtn" type="button">上一页</button>
+            <button class="btn small" id="auditNextBtn" type="button">下一页</button>
+          </div>
+          <div id="auditList" class="rows"></div>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="panel" id="panel-settings" data-panel="settings" role="tabpanel" hidden>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">STATUS &amp; SECURITY</span>
+              <p class="metric-note">运行模式、白名单与目录（只读展示，写入开关只能通过启动环境变量开启）</p>
+            </div>
+          </div>
+          <dl class="info-list" id="capList"></dl>
+        </div>
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">ALERTS</span>
+              <p class="metric-note">阈值告警：持续时长、冷却提醒、恢复通知、静默期与状态落盘（重启不丢活动告警）；外部通知默认关闭</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="check"><input id="alertEnabled" type="checkbox"> 启用本地告警</label>
+            <label>CPU 阈值（%）<input id="alertCpu" type="number" min="1" max="99" step="0.1"></label>
+            <label>内存阈值（%）<input id="alertMem" type="number" min="1" max="99" step="0.1"></label>
+            <label>磁盘阈值（%）<input id="alertDisk" type="number" min="1" max="99" step="0.1"></label>
+            <label>持续提醒冷却（分钟）<input id="alertCooldown" type="number" min="1" max="1440" step="1"></label>
+            <label>持续时长（秒，0 立即触发）<input id="alertSustain" type="number" min="0" max="3600" step="1"></label>
+            <label class="check"><input id="alertResumeNotify" type="checkbox"> 恢复时发送通知</label>
+            <label>静默时长（分钟，0 取消静默）<input id="alertSilenceMinutes" type="number" min="0" max="10080" step="1" value="0"></label>
+            <div class="form-actions">
+              <button class="btn primary-sm" id="alertSaveBtn" type="button">保存告警设置</button>
+              <button class="btn" id="alertSilenceBtn" type="button">应用静默</button>
+            </div>
+          </div>
+          <p class="hint" id="alertNote">—</p>
+          <div id="alertHistory" class="rows"></div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">NOTIFICATIONS</span>
+              <p class="metric-note">受限外部通知（默认关闭）：Webhook 仅允许 https（本机回环可用 http）、Telegram 固定 API、SMTP 强制 TLS/STARTTLS；失败指数退避、同一事件去重，凭据不回显</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="check"><input id="notifEnabled" type="checkbox"> 启用外部通知</label>
+            <label>通道
+              <select id="notifChannel">
+                <option value="webhook">Webhook（JSON POST）</option>
+                <option value="telegram">Telegram Bot</option>
+                <option value="email">邮件（SMTP）</option>
+              </select>
+            </label>
+            <label>Webhook 地址<input id="notifWebhookUrl" type="text" autocomplete="off" placeholder="https://…（已保存时留空保持不变）"></label>
+            <label>Telegram Bot Token<input id="notifTelegramToken" type="password" autocomplete="new-password" placeholder="留空保持不变"></label>
+            <label>Telegram Chat ID<input id="notifTelegramChatId" type="text" autocomplete="off" placeholder="数字 ID 或 @channel"></label>
+            <label>SMTP 主机<input id="notifSmtpHost" type="text" autocomplete="off" placeholder="smtp.example.com 或 127.0.0.1"></label>
+            <label>SMTP 端口<input id="notifSmtpPort" type="number" min="1" max="65535" step="1"></label>
+            <label class="check"><input id="notifSmtpSecure" type="checkbox"> SMTP 隐式 TLS（465）</label>
+            <label>SMTP 用户名<input id="notifSmtpUser" type="text" autocomplete="off"></label>
+            <label>SMTP 密码<input id="notifSmtpPass" type="password" autocomplete="new-password" placeholder="留空保持不变"></label>
+            <label>发件人邮箱<input id="notifSmtpFrom" type="text" autocomplete="off" placeholder="panel@example.com"></label>
+            <label>收件人邮箱<input id="notifSmtpTo" type="text" autocomplete="off" placeholder="admin@example.com"></label>
+            <label>重试基础间隔（秒，指数退避）<input id="notifRetryBase" type="number" min="1" max="3600" step="1"></label>
+            <div class="form-actions">
+              <button class="btn primary-sm" id="notifSaveBtn" type="button">保存通知设置</button>
+              <button class="btn" id="notifTestBtn" type="button">发送测试</button>
+            </div>
+          </div>
+          <p class="hint" id="notifNote">—</p>
+          <div id="notifHistory" class="rows"></div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">AUDIT RETENTION</span>
+              <p class="metric-note">审计哈希链防篡改：每条记录带 prevHash/hash，启动与手动校验可定位篡改/断链；保留策略仅清理已轮转归档，当前日志链保持连续</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>归档保留天数（1-3650）<input id="auditRetentionDays" type="number" min="1" max="3650" step="1"></label>
+            <label>单文件最大体积（MB，1-100）<input id="auditMaxMb" type="number" min="1" max="100" step="1"></label>
+            <div class="form-actions"><button class="btn primary-sm" id="auditSaveBtn" type="button">保存审计保留设置</button></div>
+          </div>
+          <p class="hint" id="auditRetentionNote">—</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>仅监听 127.0.0.1</span>
+      <span>Bearer 鉴权 · 同源校验</span>
+      <span>5 秒自动刷新</span>
+      <span id="lastUpdated">尚未更新</span>
+    </footer>
+  </div>
+
+  <div class="gate" id="gate" hidden>
+    <form class="gate-card" id="gateForm" autocomplete="off">
+      <div class="gate-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" stroke-width="1.5"/>
+          <path d="m8.5 12 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <p class="eyebrow">LOCAL ACCESS</p>
+      <h2 id="gateTitle">输入访问令牌</h2>
+      <p class="gate-desc" id="gateDesc">请从交互式启动终端或配置的令牌文件中获取访问令牌。</p>
+      <p class="gate-host" id="gateHost">—</p>
+      <label for="tokenInput">凭据</label>
+      <input id="tokenInput" name="token" type="password" inputmode="text" spellcheck="false" autocomplete="off" required placeholder="粘贴启动令牌">
+      <button class="btn primary" id="gateSubmit" type="submit">进入面板</button>
+      <p class="form-error" id="gateError" role="alert"></p>
+    </form>
+  </div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 id="modalTitle">确认操作</h2>
+      <p class="confirm-summary" id="modalSummary"></p>
+      <pre class="modal-extra" id="modalExtra" hidden></pre>
+      <div class="modal-actions">
+        <button class="btn" id="modalCancel" type="button">取消</button>
+        <button class="btn danger" id="modalOk" type="button">确认执行</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="formModal" hidden>
+    <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="formModalTitle">
+      <div class="modal-head">
+        <h2 id="formModalTitle">—</h2>
+        <button class="btn icon-btn" id="formModalClose" type="button" aria-label="关闭">×</button>
+      </div>
+      <p class="hint" id="formModalHint"></p>
+      <textarea id="formModalText" class="editor" spellcheck="false" hidden></textarea>
+      <input id="formModalInput" class="text-input" type="text" hidden autocomplete="off">
+      <p class="form-error" id="formModalError" role="alert"></p>
+      <div class="modal-actions">
+        <button class="btn" id="formModalCancel" type="button">取消</button>
+        <button class="btn primary-sm" id="formModalOk" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="hostModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="hostModalTitle">
+      <div class="modal-head">
+        <h2 id="hostModalTitle">管理主机</h2>
+        <button class="btn icon-btn" id="hostCloseBtn" type="button" aria-label="关闭">×</button>
+      </div>
+      <p class="hint">多主机切换在浏览器本地保存“主机名称 + 本地 SSH 隧道地址 + 令牌（仅当前标签页会话）”。每台被管理主机都要运行 LitePanel，并把各自的 127.0.0.1:8765 转发到本机不同端口；被访问的主机需在 <code>PANEL_ALLOWED_ORIGINS</code> 中显式允许当前页面来源，默认仅同源可访问。</p>
+      <div id="hostList" class="rows"></div>
+      <form id="hostForm" autocomplete="off">
+        <div class="form-grid">
+          <label>显示名称<input id="hostNameInput" type="text" maxlength="30" placeholder="例如：东京 VPS" required></label>
+          <label>本地隧道地址<input id="hostBaseInput" type="text" placeholder="http://127.0.0.1:18766" required spellcheck="false"></label>
+          <div class="form-actions"><button class="btn primary-sm" type="submit">添加主机</button></div>
+        </div>
+      </form>
+      <p class="form-error" id="hostError" role="alert"></p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

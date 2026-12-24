@@ -1,0 +1,55 @@
+[Unit]
+Description=LitePanel least-privilege privileged helper (Unix socket)
+Documentation=file:///opt/litepanel/README.md
+After=network.target
+Before=litepanel.service
+
+[Service]
+Type=simple
+# 专用非 root 服务用户；主组为 litepanel，仅用于让面板用户能进入运行时目录并连接 0660 套接字。
+User=litepanel-helper
+Group=litepanel
+RuntimeDirectory=litepanel-helper
+RuntimeDirectoryMode=0750
+WorkingDirectory=/opt/litepanel
+EnvironmentFile=/etc/litepanel-helper/helper.env
+# install.sh / 管理员部署时把 /usr/bin/node 替换为实际 Node.js 22+ 路径。
+ExecStart=/usr/bin/node /opt/litepanel/scripts/litepanel-helper.mjs
+Restart=on-failure
+RestartSec=2
+UMask=0027
+TimeoutStopSec=10
+KillSignal=SIGTERM
+
+# 最小权限：助手进程本身不需要 root，也不得提权；代码只执行白名单内的固定绝对路径命令。
+# 不授予 CAP_*，不加载 Docker 套接字环境变量，不提供 shell。
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/run/litepanel-helper
+
+# 权限模型（按需由管理员显式授予，默认不授予）：
+# - Docker：把 litepanel-helper 加入 docker 组（不要加入面板用户 litepanel）；重启本单元。
+# - systemd：安装 scripts/litepanel-helper.polkit.rules.example 到
+#   /etc/polkit-1/rules.d/50-litepanel-helper.rules，并同步其中的单元名白名单。
+# - Caddy 校验：助手只读取配置，需对 PANEL_CADDY_SYSTEM_FILE / PANEL_CADDY_DIR 可读（必要时用只读 ACL）。
+# - 面板与助手共享 /etc/litepanel-helper/secret（root:litepanel 0640）；不要设为全局可读。
+
+[Install]
+WantedBy=multi-user.target

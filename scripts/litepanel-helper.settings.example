@@ -1,0 +1,29 @@
+# LitePanel 独立特权助手环境设置示例
+# 安装为 /etc/litepanel-helper/helper.env，属主 root:litepanel，权限 0640。
+# 与 Web 面板的 /etc/litepanel/litepanel.env 分开管理，不要把本文件交给不可信用户写入。
+
+# Unix 套接字与服务端超时/时间窗（秒）；面板请求时间戳必须落在该窗口内。
+PANEL_HELPER_SOCKET=/run/litepanel-helper/helper.sock
+PANEL_HELPER_SECRET_FILE=/etc/litepanel-helper/secret
+PANEL_HELPER_WINDOW_SECONDS=30
+
+# 助手独立再次校验的白名单。必须与面板侧配置一致或更严格。
+# 面板请求只能命中这里的条目，且只映射为固定子命令与参数数组。
+PANEL_SYSTEMD_SERVICES=caddy.service
+PANEL_DOCKER_CONTAINERS=app
+
+# Caddy 校验目标（caddy.validate 只接受 target=system 或 target=managed）。
+# 路径必须为绝对路径，目标文件及其父目录不得含符号链接。
+PANEL_CADDY_DIR=/var/lib/litepanel/caddy
+PANEL_CADDY_SYSTEM_FILE=/etc/caddy/Caddyfile
+
+# 固定可执行文件绝对路径（必须为普通文件，不能是符号链接；生产环境使用发行版真实路径）。
+PANEL_HELPER_SYSTEMCTL=/usr/bin/systemctl
+PANEL_HELPER_DOCKER=/usr/bin/docker
+PANEL_HELPER_CADDY=/usr/bin/caddy
+
+# Web 面板接入（写入 /etc/litepanel/litepanel.env，不是本文件；默认关闭）：
+# PANEL_HELPER_ENABLE=1
+# PANEL_HELPER_SECRET_FILE=/etc/litepanel-helper/secret
+# PANEL_HELPER_SOCKET=/run/litepanel-helper/helper.sock
+# PANEL_HELPER_CLIENT_TIMEOUT_MS=35000

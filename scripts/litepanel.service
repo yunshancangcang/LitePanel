@@ -1,0 +1,56 @@
+[Unit]
+Description=LitePanel lightweight VPS panel (loopback only)
+Documentation=file:///opt/litepanel/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=litepanel
+Group=litepanel
+WorkingDirectory=/opt/litepanel
+EnvironmentFile=/etc/litepanel/litepanel.env
+
+# install.sh 会把下面的 /usr/bin/node 替换为实际 node 路径
+ExecStart=/usr/bin/node --jitless /opt/litepanel/server.mjs
+
+Restart=on-failure
+RestartSec=3
+UMask=0077
+TimeoutStopSec=10
+KillSignal=SIGTERM
+
+# 安全加固：非 root、只读系统、仅允许写入面板数据目录
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# 唯一可写目录：/var/lib/litepanel（内含 files、backups、caddy 与审计/设置文件）
+ReadWritePaths=/var/lib/litepanel
+
+# 说明：
+# - 本单元刻意不加载 Docker 套接字、不授予 root、不授予 systemctl 权限。
+# - 如确需通过面板重启白名单 systemd 服务或操作 Docker，请由管理员评估后用 polkit 规则
+#   或附加用户组单独授权（参见 README 的“systemd 部署与权限”一节），不要把 User 改为 root。
+# - Caddy 配置写入的是 PANEL_CADDY_DIR 托管目录；启用 Caddy 需要管理员把该目录显式纳入
+#   系统 Caddy 主配置并 reload/restart caddy.service。
+
+[Install]
+WantedBy=multi-user.target
