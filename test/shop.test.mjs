@@ -138,3 +138,23 @@ test('商店：HTTP → 本地 IPC → 模拟 Docker，绑定参数、防重放�
   }
   assert.match(JSON.stringify((await p.request('/api/audit')).data),/shop\.install/);
 });
+
+test('商店服务检查只读取已运行应用的本机端口，不跟随跳转',async()=>{
+  const {appHealth}=await import('../src/shop.mjs');
+  const row={state:'running',port:18309};
+  const shop={read:async()=>({ready:true,containers:{nginx:row}})};
+  let observed;
+  const get=async (url,opts)=>{observed=[url,opts.redirect];return new Response('',{status:302,headers:{location:'https://example.com/'}})};
+  assert.equal((await appHealth(shop,'nginx',{get})).reachable,true);
+  assert.deepEqual(observed,['http://127.0.0.1:18309/','manual']);
+  assert.equal((await appHealth(shop,'nginx',{get:async()=>new Response('',{status:503})})).reachable,false);
+  row.port=22;await assert.rejects(appHealth(shop,'nginx',{get}),/异常/);
+  row.port=18309;row.state='exited';await assert.rejects(appHealth(shop,'nginx',{get}),/未运行/);
+  await assert.rejects(appHealth(shop,'missing',{get}),/清单/);
+});
+test('应用检测接口要求登录，拒绝请求提供的外部目标',async t=>{
+  const p=await startPanel();t.after(()=>p.close());
+  const url='/api/shop/health?id=nginx&port=22';
+  assert.equal((await p.request(url,{auth:false})).status,401);
+  assert.equal((await p.request(url)).status,409);
+});

@@ -196,3 +196,29 @@ export function createShop({enabled,writeEnabled,send=callShop,shelf=createShelf
     }
   };
 }
+
+// Only check the port reported by the dedicated worker for an installed recipe.
+export async function appHealth(shop,id,{get=fetch,connect=net.createConnection}={}){
+  const app=recipe(id);
+  const state=await shop.read();
+  const row=state.containers?.[id];
+  if(!state.ready||!row||row.state!=='running')throw new PanelError(409,'应用尚未运行，请先检查引擎与容器');
+  if(!Number.isInteger(row.port)||row.port<18000||row.port>18999)throw new PanelError(409,'容器端口异常');
+  if(app.secret){
+    const reachable=await new Promise(resolve=>{
+      const socket=connect({host:'127.0.0.1',port:row.port});
+      const done=value=>{socket.destroy();resolve(value);};
+      socket.setTimeout(3000,()=>done(false));
+      socket.once('connect',()=>done(true));
+      socket.once('error',()=>done(false));
+    });
+    return {reachable,message:reachable?'TCP 端口已接通，未验证数据库登录':'端口无法连接，检查容器日志或稍后重试'};
+  }
+  try{
+    const response=await get('http://127.0.0.1:'+row.port+'/',{redirect:'manual',signal:AbortSignal.timeout(4000)});
+    await response.body?.cancel();
+    const code=response.status;
+    const reachable=code>=200 && code<400 || [401,403].includes(code);
+    return {reachable,message:'HTTP '+code+(reachable?' · 服务有响应':' · 请检查初始化状态及日志')};
+  }catch{return {reachable:false,message:'未收到 HTTP 响应，请稍后重试或检查容器日志'};}
+}

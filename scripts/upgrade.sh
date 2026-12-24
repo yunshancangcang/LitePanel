@@ -278,6 +278,7 @@ systemctl restart "${SERVICE_NAME}" >/dev/null 2>&1 || true
 
 log "[6/6] 健康检查（/healthz、端口 ${PORT} 与版本 ${PKG_VERSION}）"
 if wait_health "${PKG_VERSION}"; then
+  if [[ -x "$APP_DIR/scripts/lp.sh" && -z "${LP_BOOTSTRAP:-}" ]]; then /bin/bash "$APP_DIR/scripts/lp.sh" register; fi
   log "升级成功：${PKG_VERSION}（上一版本保留在 ${PREV_DIR}；数据快照 ${SNAP_FILE}）"
   log "如需回退：sudo bash ${APP_DIR}/scripts/upgrade.sh --rollback"
   exit 0

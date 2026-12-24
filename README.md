@@ -1,4 +1,4 @@
-# LitePanel 3.1.0-rc.1
+# LitePanel 3.1.0-rc.2
 
 面向个人 Linux VPS 的轻量面板。当前是候选版，发布前已做本地测试和模拟引擎验证，仍需在真实 Debian 13 主机验证完整安装及重启。请优先用测试机，升级前另行备份数据。
 
@@ -18,6 +18,43 @@ bash <(curl -fsSL https://raw.githubusercontent.com/yunshancangcang/LitePanel/ma
 - 引擎连接后进入 **应用商店**。以 Nginx 为例，安装后点击「发布首页」，可覆盖单页 HTML，最大 32 KiB。在本机另开 `ssh -N -L 18309:127.0.0.1:18309 用户名@服务器地址` 后，浏览器访问 http://127.0.0.1:18309/ 。其他应用替换相应端口。PostgreSQL 和 Redis 使用数据库客户端。数据库初始化密码写入容器内的配置文件，请妥善保存。已有 PostgreSQL 卷保留旧密码。
 - 仅适合可信单用户主机。部分应用初始无认证或有默认账号。请先通过隧道完成初始化，不要直接暴露。容器显示运行中不代表应用已就绪。停止后可移除容器，数据卷和网络保留。卸载面板也不会删除独立引擎和应用卷。
 
+## RC2 访问指南
+
+升级会保留已有的本机端口、登录方式和商店配置，不会自动开启公网入口。安装器会按 SSH 会话生成一条转发命令。**把它复制到自己电脑的 PowerShell 或终端运行**，保留窗口，在本机浏览器打开命令下方的网址。存在跳板机、NAT 或映射端口时，以实际 SSH 登录地址为准。Xshell 也可以在会话中添加本地转发，将本机 8765 转发到服务器的 127.0.0.1:8765。请勿启用对其他主机的监听。
+
+在服务器上以 root 执行 `litepanel` 打开交互菜单。若系统没有同名命令，也会注册 `lp`。遇到已有命令冲突，请直接运行 `bash /opt/litepanel/scripts/lp.sh`。
+
+| 命令 | 用途 |
+|---|---|
+| `litepanel info` | 重新显示本机访问说明和 Xshell 转发参数 |
+| `litepanel info 18765` | 本机端口冲突时，改用 18765 生成命令，不修改服务器配置 |
+| `litepanel passwd admin` | 设置管理员账号和密码，密码交互输入两次，至少 12 个字符。重启后旧会话失效。本地 API 仍兼容令牌 |
+| `litepanel port 18765` | 修改服务器的回环监听端口，自检失败时恢复原配置 |
+| `litepanel forward 18309` | 显示转发指定商店应用的命令，可选范围为 18000 至 18999 |
+| `litepanel check` 与 `litepanel logs` | 查看本地服务、健康检查和最近日志 |
+| `litepanel url` | 查看已启用的 HTTPS 私密入口，请勿分享 |
+| `litepanel rotate` | 轮换入口并重启面板，旧入口及旧会话失效 |
+| `litepanel local` | 关闭独立 HTTPS 监听，保留回环访问和证书文件 |
+
+商店中点击运行中应用的「检测服务」，Web 应用只检查根路径的 HTTP 状态，不跟随跳转。数据库仅检查 TCP 连接。结果不能代替登录、写入和恢复演练。
+
+### 可选公网 HTTPS
+
+默认建议保留 SSH 隧道。确需公网访问时，先设置独立强密码，并在服务器安全组限制允许访问面板端口的来源。保留一个 SSH 窗口以便恢复。下列示例使用 18443，可换为其他空闲的非特权端口。该功能会监听所有 IPv4 网卡，不会代为修改防火墙或安全组。
+
+```bash
+litepanel passwd admin
+litepanel https panel.example.com 18443
+```
+
+请替换为已经解析到本机的真实小写域名。域名方式使用 [Certbot 独立模式](https://eff-certbot.readthedocs.io/en/stable/using.html#standalone)，需要公网能访问 TCP 80 且申请和续期时端口空闲。确认后会在缺少 Certbot 时通过 APT 安装，按终端提示完成证书申请。配置成功后会安装续期部署钩子并尝试启用 certbot.timer。续期部署会重启面板。如已使用其他 Web 服务占用 80，请使用现有证书方案。
+
+```bash
+litepanel tls 192.0.2.4 18443 /absolute/fullchain.pem /absolute/privkey.pem
+```
+
+此例中的地址须换为自己的 IPv4 或域名，证书必须与地址匹配且证书链受系统信任。手工提供的证书更新后需重新执行该命令。仅在通过本地 TLS 探测后展示私密链接，外部网络可达性需单独验证。请使用完整链接，根地址对未持有入口 Cookie 的请求返回 404。入口凭据有效期 12 小时，到期后重开完整链接。公网入口拒绝 Bearer 令牌，账号密码和短时会话仍为必需条件。关闭入口不会取消 Certbot 续期计划或撤销证书。
+
 ### 出错时检查
 
 ```bash
@@ -26,7 +63,7 @@ journalctl -u litepanel-setup.service -u litepanel-shop.service -n 60 --no-pager
 curl -fsS http://127.0.0.1:8765/healthz
 ```
 
-若安装卡在下载阶段，检查到 nodejs.org、raw.githubusercontent.com、download.docker.com、GHCR 和 Docker Hub 的连通性。若用户命名空间不可用，建议更换支持 Rootless 的主机。启动限制触发后，排除原因再执行 `systemctl reset-failed litepanel-setup.service litepanel-setup.path && systemctl restart litepanel-setup.path`。
+若安装卡在下载阶段，检查到 nodejs.org、raw.githubusercontent.com、codeload.github.com、download.docker.com、GHCR 和 Docker Hub 的连通性。若用户命名空间不可用，建议更换支持 Rootless 的主机。启动限制触发后，排除原因再执行 `systemctl reset-failed litepanel-setup.service litepanel-setup.path && systemctl restart litepanel-setup.path`。
 
 ## 面板运行方式
 
@@ -115,7 +152,7 @@ sudo node /opt/litepanel/scripts/github-upgrade.mjs --rc
 
 | 版本 | 交付范围 | 放行条件 |
 |---|---|---|
-| 3.1 RC2 | Debian 13 全新安装、3.0 升级、引擎故障恢复、应用可用性探测 | x64 与 ARM64 实机通过。覆盖断网重试、重启、保留已有 Docker、应用数据重装、面板升级回退。20 款逐项检查启动、首次初始化及持久化。 |
+| 3.1 RC2 后续验收 | Debian 13 全新安装、3.0 升级、引擎故障恢复、应用可用性探测 | x64 与 ARM64 实机通过。覆盖断网重试、重启、保留已有 Docker、应用数据重装、面板升级回退。20 款逐项检查启动、首次初始化及持久化。 |
 | 3.1 稳定版 | 安装进度、资源预检、容器日志、卷备份与恢复 | 1 核 1 GiB 主机完成 24 小时测量，记录空闲与部署时内存、CPU 和磁盘。备份在空卷恢复后核对内容。 |
 | 3.2 | 网站向导、反向代理、证书续期、PHP 与 MariaDB、应用间专用网络 | 从空机完成 WordPress 建站、域名绑定、HTTPS 续期演练、迁移恢复。 |
 | 3.3 | Compose 项目、数据库管理、镜像更新与备份回滚、更多商店应用 | 每个模板通过双架构验证，升级失败后可恢复旧服务和数据。 |
@@ -345,7 +382,7 @@ sudo systemctl restart litepanel
 - **升级**（root + systemd；离线包 + **独立渠道提供的公钥**）：
   ```bash
   sudo bash /opt/litepanel/scripts/upgrade.sh \
-    --package /path/litepanel-3.1.0-rc.1.tar.gz --pubkey /path/release-pub.pem --version 3.1.0-rc.1
+    --package /path/litepanel-3.1.0-rc.2.tar.gz --pubkey /path/release-pub.pem --version 3.1.0-rc.2
   ```
   1. 互斥锁 `/run/litepanel-upgrade.lock`；解包到临时目录（拒绝绝对路径/`..`/链接/特殊文件）；
   2. 调用 `verify-release.mjs` 校验清单、逐文件 SHA-256 与签名（默认取 `<包>.sig`，也可 `--signature` 指定；失败立即退出，不触碰现网）；

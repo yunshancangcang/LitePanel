@@ -702,7 +702,7 @@
   }
   async function refreshStats() {
     const hostId = state.activeHostId;
-    if (!getToken(hostId) || state.statsBusy) return;
+    if (!hasAuthFor(hostId) || state.statsBusy) return;
     const seq = ++state.statsSeq;
     state.statsBusy = true;
     setBusy(true);
@@ -932,13 +932,13 @@
   }
   async function refreshOverviewAll() {
     if (!state.sseActive) await refreshStats();
-    if (!getToken(state.activeHostId)) return;
+    if (!hasAuthFor(state.activeHostId)) return;
     await Promise.allSettled([loadAlertsBanner(), loadOverviewServices(), loadFleet(false)]);
   }
   function startTimer() {
     clearInterval(state.timer);
     state.timer = setInterval(() => {
-      if (!state.paused && getToken(state.activeHostId)) refreshOverviewAll();
+      if (!state.paused && hasAuthFor(state.activeHostId)) refreshOverviewAll();
     }, REFRESH_MS);
   }
   function updatePauseButton() {
@@ -958,7 +958,7 @@
       toast('自动刷新已暂停（其他页签操作不受影响）');
     } else {
       toast('自动刷新已恢复');
-      if (getToken(state.activeHostId)) {
+      if (hasAuthFor(state.activeHostId)) {
         refreshOverviewAll();
         startStatsStream();
         startTimer();
@@ -1036,13 +1036,24 @@
         const control=h('button',{type:'button',class:'btn '+(row?'':'primary-sm'),disabled,
           onclick:()=>operateShop(app,row,Number(portInput.value))},row?(running?'停止':'启动'):supported?'一键安装':'架构不支持');
         const line=h('div',{class:'shop-foot'},h('label',{},'端口 ',portInput),control);
+        const report=h('p',{class:'service-test',role:'status'});
+        if(running)line.append(action('检测服务',async e=>{
+          const button=e.currentTarget;button.disabled=true;report.textContent='正在检测…';
+          try{
+            const result=await api('/api/shop/health?id='+encodeURIComponent(app.id));
+            report.textContent=result.message;
+            report.className=result.reachable?'service-test':'service-test hint warn';
+          }catch(err){report.textContent=err.message;}
+          finally{button.disabled=false;}
+        }));
         if(app.id==='nginx'&&running)line.append(action('发布首页',()=>publishHome(row),false,disabled));
         if(row && !running)line.append(h('button',{type:'button',class:'btn danger',disabled,onclick:()=>operateShop(app,row,port,true)},'移除'));
         return h('article',{class:'shop-item',dataset:{app:app.id}},title,
           h('div',{class:'shop-body'},docker?h('code',{},app.image+':'+app.tag):h('p',{},app.description),
           docker?h('p',{},'127.0.0.1 → '+app.target+'/tcp · '+app.mounts.length+' 个持久卷'):null,
           row?h('p',{},'已装 '+row.tag+(row.digest!==app.digest?' · 可用版本 '+app.tag:'')):null,
-          row?h('code',{},'ssh -N -L '+row.port+':127.0.0.1:'+row.port+' 用户@VPS'):null,
+          row?h('p',{},'在服务器执行 ',h('code',{},'litepanel forward '+row.port),' 获取隧道命令'):null,
+          running?report:null,
           app.warning?h('p',{class:'hint warn'},app.warning):null,detail),line);
       }));
       if (!rows.length)list.append(h('p',{class:'hint'},storeQuery?'未找到匹配的应用。':ready?'暂无商店安装记录。':'连接商店服务后可查看安装记录。'));
@@ -2650,6 +2661,8 @@
     if (meta.settingsWarning) add('设置文件提示', meta.settingsWarning);
   }
   function applyMeta() {
+    $('accessOrigin').textContent=location.protocol==='https:'?'HTTPS 加密连接':'本机访问';
+    $('accessMethod').textContent=hasSessionFor(state.activeHostId)?'管理员会话 · CSRF 校验':'Bearer 鉴权 · 同源校验';
     $('railVersion').textContent=state.meta?.version||'';
     const banner = $('writeBanner');
     if (state.meta && !state.meta.writeEnabled) {
@@ -2915,13 +2928,18 @@
   function applyGateMode() {
     const host = activeHost();
     const passwordMode = state.loginMode === 'password' && !host.base;
-    $('gateTitle').textContent = passwordMode ? '管理员登录' : '输入访问令牌';
+    $('gateTitle').textContent = passwordMode ? '登录管理面板' : '使用令牌登录';
+    $('adminRow').hidden=!passwordMode;
+    $('username').required=passwordMode;
+    $('credentialLabel').textContent=passwordMode?'密码':'访问令牌';
+    $('gateAccess').textContent=location.protocol==='https:'?'HTTPS 加密连接':'本机访问';
+    $('tokenHelp').hidden=passwordMode;
     $('gateDesc').textContent = passwordMode
-      ? '密码模式：输入管理员密码建立短时 HttpOnly 会话（默认 30 分钟，闲置 15 分钟自动失效）。'
-      : '请从交互式终端或配置的令牌文件读取令牌。已启用密码登录的主机也可使用管理员密码。';
+      ? '请输入服务器管理员设置的面板账号。'
+      : '在服务器终端获取令牌，粘贴到下方。';
     $('gateSubmit').textContent = passwordMode ? '登录' : '进入面板';
     const input = $('tokenInput');
-    input.placeholder = passwordMode ? '输入管理员密码' : '粘贴启动令牌或管理员密码';
+    input.placeholder = passwordMode ? '输入管理员密码' : '粘贴访问令牌';
     input.autocomplete = passwordMode ? 'current-password' : 'off';
     if (!passwordMode) input.type = 'password';
   }
@@ -2931,10 +2949,10 @@
     applyGateMode();
     $('gate').hidden = false;
     $('gateError').textContent = message;
-    $('gateHost').textContent = `目标主机：${hostLabel(host)}${host.base ? '' : ' · 当前页面来源'}`;
+    $('gateHost').textContent = host.base ? hostLabel(host) : '连接地址 · '+location.host;
     $('tokenInput').value = '';
     document.body.classList.add('locked');
-    setTimeout(() => { try { $('tokenInput').focus(); } catch { /* 忽略 */ } }, 30);
+    setTimeout(() => { try { (state.loginMode==='password' ? $('username') : $('tokenInput')).focus(); } catch { /* 忽略 */ } }, 30);
   }
   function hideGate() {
     $('gate').hidden = true;
@@ -3102,7 +3120,7 @@
       response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ username:$('username').value.trim(),password }),
         cache: 'no-store',
         credentials: 'same-origin',
       });
@@ -3158,7 +3176,7 @@
   // ---------- 事件绑定 ----------
   $('pauseBtn').addEventListener('click', () => setPaused(!state.paused));
   $('refreshBtn').addEventListener('click', () => {
-    if (!getToken(state.activeHostId)) return;
+    if (!hasAuthFor(state.activeHostId)) return;
     refreshOverviewAll();
     if (state.tab !== 'overview') loadTab(state.tab);
   });
@@ -3350,7 +3368,7 @@
       hideGate();
       enterActiveHost();
     } else {
-      showGate(`请输入 ${hostLabel(activeHost())} 的${activeHost().base || state.serverAuthMode !== 'password' ? '访问令牌' : '管理员密码'}。`);
+      showGate();
     }
   }
   boot();

@@ -135,10 +135,7 @@ systemctl enable "${SERVICE_NAME}"
 systemctl restart "${SERVICE_NAME}"
 
 echo ""
-echo "LitePanel 已安装并启动（仅监听 127.0.0.1:8765，不会直接暴露公网）。"
-echo "查看状态：systemctl status ${SERVICE_NAME}"
-echo "写入令牌：${DATA_DIR}/token（持久化复用；删除后重启即轮换）"
-echo "本机读取令牌：sudo cat ${DATA_DIR}/token"
-echo "SSH 隧道：ssh -N -L 8765:127.0.0.1:8765 你的用户@服务器地址"
-echo "然后浏览器打开：http://127.0.0.1:8765/"
-echo "提示：默认只读；开启写操作请编辑 ${ENV_FILE} 后执行 systemctl restart ${SERVICE_NAME}。"
+echo "LitePanel 已安装，默认保留本机访问。"
+if [[ -x "$APP_DIR/scripts/lp.sh" && -z "${LP_BOOTSTRAP:-}" ]]; then
+  /bin/bash "$APP_DIR/scripts/lp.sh" register
+fi

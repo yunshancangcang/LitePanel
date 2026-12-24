@@ -17,8 +17,9 @@ import { createFiles } from './files.mjs';
 import { createSystemd } from './systemd.mjs';
 import { createDocker } from './docker.mjs';
 import { createCaddy } from './caddy.mjs';
+import {adminName} from './access.mjs';
 import { environment } from './environment.mjs';
-import { createShop, SHOP_SOCKET } from './shop.mjs';
+import { createShop, SHOP_SOCKET, appHealth } from './shop.mjs';
 import { createCompose } from './compose.mjs';
 import { createWaf } from './waf.mjs';
 import { createStaticSites } from './staticsite.mjs';
@@ -35,7 +36,7 @@ import { canonicalTarget, isMutationAction } from './policy.mjs';
 import { normalizeBackupId, normalizeLines } from './validate.mjs';
 import { createAuth, loadPasswordRecord, parseCookies, serializeCookie } from './auth.mjs';
 
-export const VERSION = '3.1.0-rc.1';
+export const VERSION = '3.1.0-rc.2';
 
 function baseHeaders(config) {
   const connectSrc = ["'self'", ...config.allowedOrigins].join(' ');
@@ -67,6 +68,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
   if (!rootDir) throw new Error('缺少 rootDir');
   const config = await loadConfig({ rootDir, env });
   if (env.PANEL_SHOP_SOCKET && env.PANEL_SHOP_SOCKET !== SHOP_SOCKET) throw new Error('PANEL_SHOP_SOCKET 需要使用独立商店服务的固定套接字');
+  const admin=adminName(env.PANEL_ADMIN_USER??'admin');
   const managedShop=platform==='linux' && env.PANEL_MANAGED_SHOP==='1';
   const setup=envTransport || environment({enabled:managedShop,platform,now});
   const shop = createShop({enabled:managedShop || (platform==='linux' && env.PANEL_SHOP_SOCKET === SHOP_SOCKET), writeEnabled:managedShop || config.writeEnabled,send:shopTransport});
@@ -273,6 +275,10 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
       return auth.verifyAuthorization(header) ? { ok: true, type: 'bearer' } : { ok: false };
     }
     const cookies = parseCookies(req.headers.cookie || '');
+    if(req.socket.encrypted){
+      cookies.lp_session=cookies['__Host-lp_session'];
+      cookies.lp_csrf=cookies['__Host-lp_csrf'];
+    }
     const session = auth.getSession(cookies.lp_session || '');
     if (!session) return { ok: false, expired: Boolean(cookies.lp_session) };
     return { ok: true, type: 'session', session, cookies };
@@ -283,10 +289,10 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
     return { authenticated: true, authType: 'session', mode: config.authMode, account: info.account, csrfToken: info.csrfToken, expiresAt: info.expiresAt, idleExpiresAt: info.idleExpiresAt };
   }
 
-  function clearSessionCookies(res) {
+  function clearSessionCookies(req,res) {
     res.setHeader('Set-Cookie', [
-      serializeCookie('lp_session', '', { maxAge: 0, httpOnly: true }),
-      serializeCookie('lp_csrf', '', { maxAge: 0 }),
+      serializeCookie((req.socket.encrypted?'__Host-':'')+'lp_session', '', { secure:!!req.socket.encrypted, maxAge: 0, httpOnly: true }),
+      serializeCookie((req.socket.encrypted?'__Host-':'')+'lp_csrf', '', { secure:!!req.socket.encrypted, maxAge: 0 }),
     ]);
   }
 
@@ -555,9 +561,10 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
         if (method !== 'POST') return methodNotAllowed(res, 'POST');
         const body = await json();
         const ip = remoteOf(req);
-        const account = config.authMode === 'password' ? 'admin' : 'token';
+        const account = config.authMode === 'password' ? admin : 'token';
+        const accountOK=body.username===admin || (body.username===undefined && !env.PANEL_ADMIN_USER && !req.socket.encrypted);
         const result = config.authMode === 'password'
-          ? await auth.login({ ip, account, password: typeof body.password === 'string' ? body.password : '' })
+          ? await auth.login({ ip, account, password: accountOK && typeof body.password === 'string' ? body.password : '' })
           : await auth.login({ ip, account, tokenValue: typeof (body.token ?? body.password) === 'string' ? (body.token ?? body.password) : '' });
         if (!result.ok) {
           await audit.log({ action: 'auth.login', target: account, ok: false, status: result.status, message: result.error, remote: ip });
@@ -566,8 +573,8 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
         }
         const maxAge = Math.floor((result.session.expiresAt - now()) / 1000);
         res.setHeader('Set-Cookie', [
-          serializeCookie('lp_session', result.session.id, { maxAge, httpOnly: true }),
-          serializeCookie('lp_csrf', result.session.csrf, { maxAge }),
+          serializeCookie((req.socket.encrypted?'__Host-':'')+'lp_session', result.session.id, { secure:!!req.socket.encrypted, maxAge, httpOnly: true }),
+          serializeCookie((req.socket.encrypted?'__Host-':'')+'lp_csrf', result.session.csrf, { maxAge,secure:!!req.socket.encrypted }),
         ]);
         await audit.log({ action: 'auth.login', target: account, ok: true, status: 200, message: '登录成功，已建立短时会话', remote: ip });
         return sendJson(res, 200, sessionPublic(result.session));
@@ -578,7 +585,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
         const session = authInfo.type === 'session' ? authInfo.session : null;
         if (session) {
           auth.destroySession(authInfo.cookies.lp_session || '');
-          clearSessionCookies(res);
+          clearSessionCookies(req,res);
         }
         await audit.log({
           action: 'auth.logout', target: session?.account || 'token', ok: true, status: 200,
@@ -1062,6 +1069,9 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
         });
         return sendJson(res,202,result);
       }
+      case '/api/shop/health':
+        if(method!=='GET')return methodNotAllowed(res,'GET');
+        return sendJson(res,200,await appHealth(shop,query.get('id')));
       case '/api/shop':
         if (method !== 'GET') return methodNotAllowed(res,'GET');
         return sendJson(res,200,await shop.read());
@@ -1218,7 +1228,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
     }
   }
 
-  const server = http.createServer((req, res) => {
+  const listener = (req, res) => {
     const startedAt = performance.now();
     handle(req, res).catch((error) => {
       if (res.headersSent) {
@@ -1237,7 +1247,8 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
     }).finally(() => {
       monitor.recordRequest(performance.now() - startedAt);
     });
-  });
+  };
+  const server=http.createServer(listener);
 
   async function close() {
     clearInterval(alertTimer);
@@ -1257,7 +1268,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
   }
 
   return {
-    server, config, token, close, meta, auth,
+    server, listener, config, token, close, meta, auth,
     modules: {
       audit, confirm, settings, monitor, files, trash, fleet, systemd, docker, caddy, compose, waf, staticSites,
       backup, scheduler, alerts, notifier, report, offsite, runner, auth,

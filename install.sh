@@ -109,6 +109,12 @@ function newer(a,b){
   return false;
 }
 const hash=b=>createHash('sha256').update(b).digest('hex');
+function guide(){
+  const cli=dest+'/scripts/lp.sh';
+  if(!existsSync(cli))return;
+  const env={...clean,SSH_CONNECTION:process.env.SSH_CONNECTION||'',SUDO_USER:process.env.SUDO_USER||''};
+  execFileSync('/bin/bash',[cli,'register'],{stdio:'inherit',env});
+}
 async function main(){
   const get=await archive();
   const doc=JSON.parse(get('updates/current.json'));
@@ -123,7 +129,7 @@ async function main(){
     if(!existsSync(dest+'/scripts/upgrade.sh')||!existsSync(dest+'/package.json'))throw Error('目标目录已有其他内容，停止安装');
     const local=JSON.parse(readFileSync(dest+'/package.json'));
     if(local.name!=='litepanel')throw Error('现有目录不是 LitePanel');
-    if(!newer(data.version,local.version)){if(process.argv[2]==='--enable-shop' && local.version===data.version)execFileSync('/bin/bash',[dest+'/scripts/enable-shop.sh'],{env:clean,stdio:'inherit'});console.log('已是相同或更新版本，保留现状。');return;}
+    if(!newer(data.version,local.version)){if(process.argv[2]==='--enable-shop' && local.version===data.version)execFileSync('/bin/bash',[dest+'/scripts/enable-shop.sh'],{env:clean,stdio:'inherit'});console.log('已是相同或更新版本，保留现状。');guide();return;}
   }
   const stage=mkdtempSync(path.join(check?tmpdir():'/var/tmp','lp-bootstrap-'));
   try{
@@ -150,7 +156,7 @@ async function main(){
     writeFileSync(stage+'/key.pem',key);
     writeFileSync(stage+'/sig',sig);
     if(check){console.log('校验完成，未安装或升级。');return;}
-    const opts={stdio:'inherit',env:clean,cwd:dir};
+    const opts={stdio:'inherit',env:{...clean,LP_BOOTSTRAP:'1'},cwd:dir};
     if(existing){
       execFileSync('/bin/bash',[dest+'/scripts/upgrade.sh','--package',dir,'--pubkey',stage+'/key.pem','--signature',stage+'/sig','--version',data.version,'--node',process.execPath],opts);
       if(existsSync('/etc/systemd/system/litepanel-shop.service'))execFileSync('systemctl',['try-restart','litepanel-shop.service'],opts);
@@ -165,17 +171,19 @@ async function main(){
     execFileSync('systemctl',['is-active','--quiet','litepanel.service'],opts);
     const config=readFileSync('/etc/litepanel/litepanel.env','utf8');
     const port=Number(config.match(/^PANEL_PORT=(\d+)$/m)?.[1]||8765);
+    let ready=false;
     for(let i=0;i<25;i++){
       try{
         const response=await fetch('http://127.0.0.1:'+port+'/healthz',{redirect:'error',signal:AbortSignal.timeout(2000)});
         const state=await response.json();
         if(response.ok && state.ready && state.version===data.version){
           console.log('LitePanel '+data.version+' 健康检查通过 · http://127.0.0.1:'+port);
-          return;
+          ready=true;break;
         }
       }catch{}
       await new Promise(done=>setTimeout(done,600));
     }
+    if(ready){guide();return;}
     throw Error('面板尚未就绪，运行 journalctl -u litepanel -n 50 --no-pager 检查。');
   } finally {rmSync(stage,{recursive:true,force:true});}
 }

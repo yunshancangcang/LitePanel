@@ -1,3 +1,5 @@
+import {tlsServer} from './src/access.mjs';
+import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createPanel } from './src/app.mjs';
@@ -81,6 +83,17 @@ if (isMain) {
     for (const line of startupBanner({ config, token, base, interactive })) console.log(line);
   });
 
+  let secure;
+  if(process.env.PANEL_TLS_HOST){
+    try{
+      secure=tlsServer(panel,{
+        host:process.env.PANEL_TLS_HOST,port:Number(process.env.PANEL_TLS_PORT),entry:process.env.PANEL_TLS_ENTRY,
+        cert:readFileSync('/etc/litepanel/https-chain.pem'),key:readFileSync('/etc/litepanel/https-key.pem')
+      });
+      secure.on('error',err=>console.error('HTTPS 监听失败，保留本机访问',err.code));
+      secure.listen(Number(process.env.PANEL_TLS_PORT),'0.0.0.0',()=>console.log('独立 HTTPS 入口已启动，使用 litepanel url 查看访问地址。'));
+    }catch(err){console.error('HTTPS 配置无效，保留本机访问',err.message);}
+  }
   let closing = false;
   async function shutdown() {
     if (closing) return;
@@ -88,6 +101,7 @@ if (isMain) {
     const force = setTimeout(() => process.exit(0), 3000);
     if (typeof force.unref === 'function') force.unref();
     try {
+      secure?.close();secure?.closeAllConnections();
       await panel.close();
     } catch {
       // 关闭阶段忽略个别清理错误

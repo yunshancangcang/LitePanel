@@ -682,3 +682,12 @@ body:before,.card:after{display:none}
 .stacks .shop-icon{background:#e8f6f3}
 #refreshBtn svg{width:16px;height:16px}
 @media(min-width:1200px){#panel-overview .trend-card{margin-top:0}}
+.gate .login-brand{margin:0 0 15px;color:var(--accent);font:650 18px var(--sans);text-transform:none;letter-spacing:0}
+.login-brand span{float:right;padding:4px 8px;border-radius:5px;background:#e3f7ef;font-size:12px;font-weight:500}
+.gate-icon{display:none}.gate-card{padding:32px;border-radius:13px}
+.gate .gate-host{font:13px var(--sans);background:#f4f7fb;color:#53677d;border:0}
+.gate input{font:14px var(--sans);background:white;border-radius:6px}
+.gate label{font-size:13px;color:var(--text)}
+.gate .form-error:empty{min-height:0}
+#tokenHelp{margin-top:12px;font-size:13px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
+#tokenHelp summary{cursor:pointer;color:var(--accent)}

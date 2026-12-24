@@ -51,7 +51,7 @@ export function createRunner({ execFileImpl = execFile, redact = true } = {}) {
             windowsHide: true,
             encoding: 'utf8',
             shell: false,
-            env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
+            env: { ...Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('PANEL_'))), LC_ALL: 'C', LANG: 'C' },
           }, (error, stdout, stderr) => {
             const cleanOut = redact ? redactSecrets(String(stdout ?? '')) : String(stdout ?? '');
             const cleanErr = redact ? redactSecrets(String(stderr ?? '')) : String(stderr ?? '');

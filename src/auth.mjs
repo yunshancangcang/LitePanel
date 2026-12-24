@@ -138,8 +138,9 @@ export function parseCookies(header) {
   return result;
 }
 
-export function serializeCookie(name, value, { maxAge, httpOnly = false } = {}) {
+export function serializeCookie(name, value, { maxAge, httpOnly = false, secure = false } = {}) {
   const parts = [`${name}=${value}`, 'Path=/', 'SameSite=Strict'];
+  if(secure) parts.push('Secure');
   if (httpOnly) parts.push('HttpOnly');
   if (Number.isFinite(maxAge)) parts.push(`Max-Age=${Math.max(0, Math.trunc(maxAge))}`);
   return parts.join('; ');
@@ -272,7 +273,7 @@ export function createAuth({
         code: justLocked ? 'AUTH_LOCKED' : 'AUTH_FAILED',
         error: justLocked
           ? (mode === 'password' ? `密码错误次数过多，已锁定 ${Math.ceil(lockMs / 60_000)} 分钟` : `令牌错误次数过多，已锁定 ${Math.ceil(lockMs / 60_000)} 分钟`)
-          : (mode === 'password' ? '密码错误' : '令牌无效'),
+          : (mode === 'password' ? '用户名或密码错误' : '令牌无效'),
         retryAfter: justLocked ? Math.max(1, Math.ceil(lockMs / 1000)) : 0,
         locked: justLocked,
         justLocked,

@@ -39,6 +39,13 @@ else
   echo "提示：未找到 systemctl，跳过服务停止。"
 fi
 
+for link in /usr/local/bin/litepanel /usr/local/bin/lp /etc/letsencrypt/renewal-hooks/deploy/90-litepanel; do
+  if [[ -L "$link" ]]; then
+    case "$(readlink "$link")" in
+      /opt/litepanel/scripts/lp.sh|/opt/litepanel/scripts/renew-panel.sh) unlink "$link" ;;
+    esac
+  fi
+done
 echo "[2/4] 删除程序目录 ${APP_DIR}"
 rm -rf "${APP_DIR}"
 

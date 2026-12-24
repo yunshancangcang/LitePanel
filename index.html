@@ -707,8 +707,8 @@
     </main>
 
     <footer class="footer">
-      <span>仅监听 127.0.0.1</span>
-      <span>Bearer 鉴权 · 同源校验</span>
+      <span id="accessOrigin">本机访问</span>
+      <span id="accessMethod">同源校验</span>
       <span>5 秒自动刷新</span>
       <span id="lastUpdated">尚未更新</span>
     </footer>
@@ -722,14 +722,19 @@
           <path d="m8.5 12 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      <p class="eyebrow">LOCAL ACCESS</p>
+      <p class="eyebrow login-brand">LitePanel <span id="gateAccess"></span></p>
       <h2 id="gateTitle">输入访问令牌</h2>
       <p class="gate-desc" id="gateDesc">请从交互式启动终端或配置的令牌文件中获取访问令牌。</p>
       <p class="gate-host" id="gateHost">—</p>
-      <label for="tokenInput">凭据</label>
+      <div id="adminRow" hidden>
+        <label for="username">用户名</label>
+        <input id="username" type="text" name="username" value="admin" maxlength="32" autocomplete="username" spellcheck="false">
+      </div>
+      <label id="credentialLabel" for="tokenInput">凭据</label>
       <input id="tokenInput" name="token" type="password" inputmode="text" spellcheck="false" autocomplete="off" required placeholder="粘贴启动令牌">
       <button class="btn primary" id="gateSubmit" type="submit">进入面板</button>
       <p class="form-error" id="gateError" role="alert"></p>
+      <details id="tokenHelp"><summary>在哪里获取令牌？</summary><p>在 VPS 终端执行 <code>cat /var/lib/litepanel/token</code>。请勿将令牌发给他人。使用自定义路径时请以服务器配置为准。</p></details>
     </form>
   </div>
 
