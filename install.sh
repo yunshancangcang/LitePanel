@@ -51,16 +51,52 @@ const key=`-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAVWHvPxobgssmdYzQngu4iiILoTKDZJrU2yFQr25C/ac=
 -----END PUBLIC KEY-----
 `;
-const base='https://raw.githubusercontent.com/yunshancangcang/LitePanel/main/';
+import {gunzipSync} from 'node:zlib';
 const dest='/opt/litepanel';
 const check=process.argv[2]==='--check';
 const clean={PATH:path.dirname(process.execPath)+':/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',LANG:'C.UTF-8'};
-async function get(file,version='3.1.0-rc.1'){
-  const res=await fetch(base+file+'?v='+encodeURIComponent(version),{redirect:'error',signal:AbortSignal.timeout(30000)});
-  if(!res.ok)throw Error('GitHub HTTP '+res.status+' '+file);
-  let total=0; const chunks=[];
-  for await(const c of res.body){if((total+=c.length)>2097152)throw Error('响应超限');chunks.push(c);}
-  return Buffer.concat(chunks);
+// Read the GitHub archive in memory. Never extract archive paths, symlinks or permissions.
+async function archive(){
+  const url='https://codeload.github.com/yunshancangcang/LitePanel/tar.gz/refs/heads/main';
+  let bytes;
+  for(let attempt=1;attempt<=3;attempt++){
+    try{
+      const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(45000)});
+      if(!res.ok)throw Error('GitHub 归档 HTTP '+res.status);
+      let total=0;const chunks=[];
+      for await(const chunk of res.body){
+        if((total+=chunk.length)>8388608)throw Error('归档过大');
+        chunks.push(chunk);
+      }
+      bytes=Buffer.concat(chunks);
+      break;
+    }catch(e){
+      if(attempt===3)throw Error('下载 GitHub 归档失败，请检查 codeload.github.com · '+e.message);
+      await new Promise(done=>setTimeout(done,1500*attempt));
+    }
+  }
+  const tar=gunzipSync(bytes,{maxOutputLength:32*1024*1024});
+  const entries=new Map(),prefix='LitePanel-main/';
+  for(let pos=0;pos+512<=tar.length;){
+    const header=tar.subarray(pos,pos+512);
+    if(header.every(n=>n===0))break;
+    const octal=header.toString('ascii',124,136).replace(/\0.*$/s,'').trim();
+    if(!/^[0-7]{1,12}$/.test(octal))throw Error('归档文件头无效');
+    const size=parseInt(octal,8);
+    const name=header.toString('utf8',0,100).split('\0')[0];
+    pos+=512;
+    if(pos+size>tar.length)throw Error('归档不完整');
+    if((header[156]===48||header[156]===0) && name.startsWith(prefix)){
+      const file=name.slice(prefix.length);
+      if(entries.has(file))throw Error('归档文件重复');
+      entries.set(file,tar.subarray(pos,pos+size));
+    }
+    pos+=Math.ceil(size/512)*512;
+  }
+  return file=>{
+    if(!entries.has(file))throw Error('缺少文件 '+file);
+    return entries.get(file);
+  };
 }
 function parts(v){
   const m=/^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-rc\.(\d{1,6}))?$/.exec(v);
@@ -74,7 +110,8 @@ function newer(a,b){
 }
 const hash=b=>createHash('sha256').update(b).digest('hex');
 async function main(){
-  const doc=JSON.parse(await get('updates/current.json'));
+  const get=await archive();
+  const doc=JSON.parse(get('updates/current.json'));
   const sig=Buffer.from(doc.signature,'base64');
   if(!verify(null,Buffer.from(doc.manifest),key,sig))throw Error('发布签名验证失败');
   const data=JSON.parse(doc.manifest);
@@ -99,7 +136,7 @@ async function main(){
     }
     for(let i=0;i<data.files.length;i+=4){
       const group=data.files.slice(i,i+4);
-      const files=await Promise.all(group.map(f=>get(f.path,f.sha256)));
+      const files=group.map(f=>get(f.path));
       for(const [n,bytes] of files.entries()){
         const f=group[n];
         if(bytes.length!==f.size||hash(bytes)!==f.sha256)throw Error('文件校验失败 '+f.path);
