@@ -23,7 +23,7 @@ export function filesForSync(base=root){
     if(!Buffer.from(content).equals(buf)||content.includes('\0')||/-----BEGIN [A-Z ]*PRIVATE KEY-----[\r\n]+[a-z0-9+/=]{32}|\bgh[pousr]_[0-9a-z]{26,}|github_pat_[a-z0-9_]{32,}/i.test(content))throw Error('疑似密钥或非文本内容，未上传 '+rel);
     files[rel]=content;
   }
-  for(const file of [...top,'.gitignore','.gitattributes','GitHub-Sync.cmd'])take(file);
+  for(const file of [...top,'install.sh','.gitignore','.gitattributes','GitHub-Sync.cmd'])take(file);
   for(const folder of ['scripts','src','test','updates']){
     const dir=path.join(base,folder);
     if(lstatSync(dir).isSymbolicLink())throw Error('拒绝目录链接 '+folder);
@@ -74,7 +74,7 @@ export async function sync(files,request=gh){
     if(e.status!=='404')throw e;
     remote=await request('user/repos',{name,private:true,auto_init:true,description:'轻量 VPS 管理面板 · 应用商店、容器、监控与备份'});
   }
-  if(remote.full_name!==repo || !remote.private || remote.archived)throw Error('仅允许写入指定的私有仓库');
+  if(remote.full_name!==repo || typeof remote.private!=='boolean' || remote.archived || !remote.default_branch)throw Error('仅允许写入指定的 LitePanel 仓库');
   const branch=remote.default_branch;
   if(!/^[A-Za-z0-9_.-]+$/.test(branch))throw Error('默认分支格式异常');
   const base=apiRoot+'/git/';

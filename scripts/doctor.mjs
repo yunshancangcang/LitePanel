@@ -18,7 +18,7 @@ export const REQUIRED_RELEASE_FILES = Object.freeze([
   'src/app.mjs',
   'src/helper-client.mjs',
   'src/shop.mjs', 'src/shop-catalog.mjs', 'src/shop-lock.mjs', 'scripts/litepanel-shop.service',
-  'src/shop-releases.mjs',
+  'src/shop-releases.mjs','src/environment.mjs','scripts/provision.sh','scripts/enable-shop.sh',
   'scripts/litepanel.service',
   'scripts/litepanel-helper.mjs',
   'scripts/litepanel-helper.service',

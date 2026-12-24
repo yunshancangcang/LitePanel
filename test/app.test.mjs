@@ -84,7 +84,7 @@ test('API 基础：静态资源、鉴权、只读模式、方法/内容类型限
 
   const meta = await panel.request('/api/meta');
   assert.equal(meta.status, 200);
-  assert.equal(meta.data.version, '3.0.0-rc.2');
+  assert.equal(meta.data.version, '3.1.0-rc.1');
   assert.equal(meta.data.writeEnabled, false);
   assert.equal(meta.data.readonly, true);
   assert.deepEqual(meta.data.systemd, { supported: process.platform === 'linux', configured: true, units: ['nginx.service'] });

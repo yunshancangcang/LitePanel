@@ -1,16 +1,40 @@
-# LitePanel 轻量 VPS 面板
+# LitePanel 3.1.0-rc.1
 
-LitePanel（3.0.0-rc.2）是一个面向个人 Linux VPS 的**零第三方依赖**管理面板：只监听 `127.0.0.1`，通过 SSH 隧道或本机回环访问，默认使用启动令牌（Bearer）鉴权，也可切换为管理员密码 + 短时 HttpOnly 会话 + CSRF 防护；所有写操作默认关闭并需要一次性二次确认。
+面向个人 Linux VPS 的轻量面板。当前是候选版，发布前已做本地测试和模拟引擎验证，仍需在真实 Debian 13 主机验证完整安装及重启。请优先用测试机，升级前另行备份数据。
 
-- 运行时：**Node.js 22+**（无 npm 依赖，`package.json` 无 `dependencies`）
-- 监听地址：固定 `127.0.0.1`（`PANEL_HOST` 不可配置；端口由 `PANEL_PORT` 控制，默认 `8765`）
-- 访问方式：`http://127.0.0.1:8765/`，页面首次进入输入访问令牌或管理员密码（令牌也可用 `http://127.0.0.1:8765/#token=令牌` 直达，读取后立即从地址栏清除）
-- 拒绝以 root 身份启动（`server.mjs` 检测到 `uid=0` 会退出）
-- 无任何任意命令执行能力：所有外部命令使用固定可执行文件与固定参数数组经 `execFile`（`shell: false`）调用，并带超时与输出大小上限
+## Debian 13 快速安装与升级
+
+在使用 systemd 的 x86_64 或 ARM64 主机上，以 root 进入 Bash。安装入口来自本仓库，获取代码前可先[审阅脚本](https://github.com/yunshancangcang/LitePanel/blob/main/install.sh)。缺少 curl 或系统证书时先执行 `apt-get update && apt-get install -y curl ca-certificates`。
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/yunshancangcang/LitePanel/main/install.sh) --enable-shop
+```
+
+- 脚本优先使用已有的兼容运行时。缺少 Node.js 22+ 时，自动下载 [Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/) 并校验 SHA-256，将可执行文件存入 `/opt/litepanel-runtime/node-v24.24.0/bin/node`。不修改全局 node 和 npm。没有 xz 时通过 APT 补齐。
+- `--enable-shop` 让管理员可以在网页上单独安装 Docker 和管理商店应用。新装默认开启，已有面板省略该参数则保留原权限。不会接管手工配置的商店单元。系统文件写入、服务重启等仍由 `PANEL_ENABLE_WRITES` 单独控制。
+- `--check` 只验证签名和下载文件，不安装软件，需要已装 Node.js 22+。安装和升级使用 Ed25519 签名清单与逐文件 SHA-256。入口脚本本身的信任来自下载渠道，请核对仓库所有者和脚本内容。
+- 如启用默认令牌认证，在服务器执行 `cat /var/lib/litepanel/token`。在自己电脑上运行 `ssh -N -L 8765:127.0.0.1:8765 用户名@服务器地址`，浏览器打开 http://127.0.0.1:8765/ 并输入令牌。不要把令牌发给别人。
+- 登录后进入 **运行环境 → 安装 Docker**，确认系统变更。面板通过 systemd 触发固定任务，不接受命令或安装源。任务下载 [Docker 静态包](https://download.docker.com/linux/static/stable/) 与 Rootless 工具，校验内置摘要，用 APT 安装依赖，创建专用账户和用户级服务。主机需允许用户命名空间及用户级 systemd。独立引擎不会直接管理其他 Docker 中的容器。静态运行时和引擎不会随 apt upgrade 自动更新。
+- 引擎连接后进入 **应用商店**。以 Nginx 为例，安装后点击「发布首页」，可覆盖单页 HTML，最大 32 KiB。在本机另开 `ssh -N -L 18309:127.0.0.1:18309 用户名@服务器地址` 后，浏览器访问 http://127.0.0.1:18309/ 。其他应用替换相应端口。PostgreSQL 和 Redis 使用数据库客户端。数据库初始化密码写入容器内的配置文件，请妥善保存。已有 PostgreSQL 卷保留旧密码。
+- 仅适合可信单用户主机。部分应用初始无认证或有默认账号。请先通过隧道完成初始化，不要直接暴露。容器显示运行中不代表应用已就绪。停止后可移除容器，数据卷和网络保留。卸载面板也不会删除独立引擎和应用卷。
+
+### 出错时检查
+
+```bash
+systemctl status litepanel litepanel-setup.path litepanel-shop --no-pager
+journalctl -u litepanel-setup.service -u litepanel-shop.service -n 60 --no-pager
+curl -fsS http://127.0.0.1:8765/healthz
+```
+
+若安装卡在下载阶段，检查到 nodejs.org、raw.githubusercontent.com、download.docker.com、GHCR 和 Docker Hub 的连通性。若用户命名空间不可用，建议更换支持 Rootless 的主机。启动限制触发后，排除原因再执行 `systemctl reset-failed litepanel-setup.service litepanel-setup.path && systemctl restart litepanel-setup.path`。
+
+## 面板运行方式
+
+网页服务以专用非 root 用户启动，无第三方 npm 依赖，默认仅监听 127.0.0.1。支持启动令牌和密码会话。商店使用独立用户的 [Rootless Docker](https://docs.docker.com/engine/security/rootless/)，面板用户无需加入 docker 组。
 
 ---
 
-## RC2 · 应用商店和 Docker 商店
+## 应用商店和 Docker 商店
 
 打开「应用商店」按用途搜索。进入「Docker → Docker 商店」可以查看同一目录的镜像名、内部端口和卷。模板草稿仍在应用列表下方。两个入口共享安装状态，均通过 Docker 部署。
 
@@ -24,10 +48,24 @@ LitePanel（3.0.0-rc.2）是一个面向个人 Linux VPS 的**零第三方依赖
 | 推荐 | [FreshRSS](https://github.com/FreshRSS/FreshRSS/releases) | 1.31.0 | 18306 | RSS 阅读 |
 | 推荐 | [Stirling PDF](https://github.com/Stirling-Tools/Stirling-PDF/releases) | 3.6.2 | 18307 | 文档处理 |
 | 推荐 | [Actual Budget](https://github.com/actualbudget/actual/releases) | 26.12.0 | 18308 | 个人预算 |
+| 必备 | [Nginx](https://hub.docker.com/_/nginx) | stable-alpine | 18309 | 部署轻量静态站，支持在线发布单页 HTML。 |
+| 必备 | [PostgreSQL](https://hub.docker.com/_/postgres) | 17-alpine | 18310 | 部署 PostgreSQL 17，适合保存业务数据。 |
+| 必备 | [Redis](https://hub.docker.com/_/redis) | 8-alpine | 18311 | 启用密码和 AOF 持久化的 Redis 8。 |
+| 推荐 | [ChangeDetection.io](https://github.com/dgtlmoon/changedetection.io/releases) | 0.71.5 | 18312 | 监控网页内容变动，比较前后差异。 |
+| 推荐 | [Opengist](https://github.com/thomiceli/opengist/releases) | 1.16.0 | 18313 | 托管代码片段与团队常用命令。 |
+| 推荐 | [Kanboard](https://github.com/kanboard/kanboard/releases) | v1.2.60 | 18314 | 用看板安排项目任务和进度。 |
+| 推荐 | [Mealie](https://github.com/mealie-recipes/mealie/releases) | v3.33.0 | 18315 | 管理菜谱、用餐计划及购物清单。 |
+| 推荐 | [Trilium Notes](https://github.com/TriliumNext/Trilium/releases) | v0.108.1 | 18316 | 搭建分层笔记和个人知识库。 |
+| 推荐 | [SilverBullet](https://github.com/silverbulletmd/silverbullet/releases) | 3.0.1 | 18317 | 浏览器中的 Markdown 笔记空间。 |
+| 推荐 | [SFTPGo](https://github.com/drakkan/sftpgo/releases) | v2.8.0 | 18318 | 用 WebClient 管理文件共享及用户。 |
+| 推荐 | [Komga](https://github.com/gotson/komga/releases) | 1.30.3 | 18319 | 整理漫画与电子书，在线阅读。 |
+| 推荐 | [Navidrome](https://github.com/navidrome/navidrome/releases) | 0.66.0 | 18320 | 管理个人音乐库和播放列表。 |
+
+Nginx、PostgreSQL、Redis 使用 Docker 官方镜像的固定索引摘要，随签名版本更新。其余 17 款可在面板中在线核验。
 
 内置快照于 2026-12-24 核验，记录在 `src/shop-lock.mjs`。点「检查 GitHub 版本」或安装时按需请求 [GitHub Releases](https://docs.github.com/en/rest/releases/releases) 和 GHCR。仅接受内置上游的正式发布和对应的 Linux 多架构镜像，逐字节核对清单 SHA-256。成功缓存 1 小时，失败保留已核验记录并提示。镜像按 [固定摘要](https://docs.docker.com/reference/cli/docker/image/pull/) 拉取。不会自动更新运行中的容器。清单摘要核对不能证明上游软件本身安全。
 
-### 首次启用安装
+### 手工模式（仅用于不采用一键配置的管理员）
 
 1. 使用单用户 Linux VPS，安装 Node 22+ 与面板。未连接商店服务可浏览、搜索和联网核验。不要把面板用户加入 docker 组。
 2. 为独立的普通系统用户 `litepanel-shop` 配置 [Rootless Docker](https://docs.docker.com/engine/security/rootless/) 28+ 与持久运行的用户服务。该用户应有独立家目录、subuid 和 subgid。按 Docker 官方步骤完成安装后，用该用户检查 `docker info` 显示 rootless。商店只使用 `/usr/bin/docker` 和 `/run/user/<该用户的 UID>/docker.sock`。Web 面板、商店服务和容器不共享宿主 root Docker 套接字。
@@ -52,14 +90,14 @@ sudo -u litepanel env PANEL_SHOP_SOCKET=/run/litepanel-shop/worker.sock node /op
 
 ### 从开发机同步到 GitHub
 
-私有仓库目标固定为 `yunshancangcang/LitePanel`。在解压的**完整源码**根目录，Windows 双击 `GitHub-Sync.cmd`，或者执行 `node scripts/github-sync.mjs`。需要 Node 22+ 和 [GitHub CLI](https://cli.github.com/manual/gh_api)。首次按提示登录本人账号，脚本自动测试、检查私有仓库、计算变更并通过 GitHub API 非强制提交。无 Git 工作区也能使用。仓库不存在时仅尝试创建私有仓库。遇到多个维护者时先合并远端改动，脚本以本地同名文件为准，保留远端额外文件，不代替 Git 合并。
+当前公开仓库目标固定为 `yunshancangcang/LitePanel`。在解压的**完整源码**根目录，Windows 双击 `GitHub-Sync.cmd`，或者执行 `node scripts/github-sync.mjs`。需要 Node 22+ 和 [GitHub CLI](https://cli.github.com/manual/gh_api)。首次按提示登录本人账号，脚本自动测试、核对目标仓库、计算变更并通过 GitHub API 非强制提交。无 Git 工作区也能使用。仓库不存在时仅尝试创建私有仓库。遇到多个维护者时先合并远端改动，脚本以本地同名文件为准，保留远端额外文件，不代替 Git 合并。
 
 - `node scripts/github-sync.mjs --check` 只做本地检查，不上传。
-- 当前 RC2 源码附带已签名清单 `updates/current.json` 和公钥。修改程序后不提供签名私钥时，脚本只同步源码，VPS 继续指向最近的签名版本。
+- 当前源码附带已签名清单 `updates/current.json` 和公钥。修改程序后不提供签名私钥时，脚本只同步源码，VPS 继续指向最近的签名版本。
 - 正式签发新版时先递增 package.json 与 src/app.mjs 的版本及相关测试。将 `PANEL_SIGNING_KEY` 指向项目外的 Ed25519 私钥文件，再运行同步命令。`--prepare` 可只更新本地签名清单。请离线保存私钥，严禁将其放入仓库或 VPS。若更换签名方，先通过独立渠道核实并更新 VPS 信任公钥。
 - GitHub 同步只包括项目根目录指定文件、程序、测试、脚本和签名清单。不会上传 data、.env、备份、私钥或本地日志。脚本无法判断源码中所有敏感内容，发布前请审阅改动。
 
-### VPS 从 GitHub 一键升级
+### 旧版 GitHub API 升级工具（可选，公开仓库请优先使用顶部一键命令）
 
 首次在私有仓库设置好仅此仓库 Contents 只读权限的凭据，放到 VPS 的 `/etc/litepanel/github.token` 内，要求 root 所有、权限 0600。把通过独立渠道核验的发布公钥安装到 `/etc/litepanel/release-public.pem`，要求 root 所有、不可由其他用户写入。不要把凭据放入命令行、URL 或仓库。RC1 没有在线升级脚本，先用本次签名离线包升级，或从已核验源码将 `scripts/github-upgrade.mjs` 安装到 `/opt/litepanel/scripts/` 再运行。
 
@@ -73,12 +111,17 @@ sudo node /opt/litepanel/scripts/github-upgrade.mjs --rc
 
 升级器查找最后修改 `updates/current.json` 的提交，固定该提交下载，拒绝签名不匹配、未允许的候选版、同版替换或降级。升级前仍请单独备份业务数据。上线前需在测试 VPS 复核安装、升级、回滚与商店的真实镜像启动。当前自动化测试使用模拟 Docker 和模拟 GitHub 写入。
 
-### 后续计划
+### 后续计划与验收
 
-- RC3 先在 Debian 12 与 Ubuntu 24.04 验证 8 个应用的首次启动、初始化、重启保留数据、私有仓库升级和失败回退。补齐商店卷备份及恢复演练。
-- RC4 完成安装进度、磁盘预估、应用健康检查、备份后手动更新和版本回滚。另测 ARM64 和 1 核 1 GiB 主机的长时间资源占用。
-- 稳定版在实机验收后发布。后续再引入需要复杂初始化的数据库与多容器应用。
+| 版本 | 交付范围 | 放行条件 |
+|---|---|---|
+| 3.1 RC2 | Debian 13 全新安装、3.0 升级、引擎故障恢复、应用可用性探测 | x64 与 ARM64 实机通过。覆盖断网重试、重启、保留已有 Docker、应用数据重装、面板升级回退。20 款逐项检查启动、首次初始化及持久化。 |
+| 3.1 稳定版 | 安装进度、资源预检、容器日志、卷备份与恢复 | 1 核 1 GiB 主机完成 24 小时测量，记录空闲与部署时内存、CPU 和磁盘。备份在空卷恢复后核对内容。 |
+| 3.2 | 网站向导、反向代理、证书续期、PHP 与 MariaDB、应用间专用网络 | 从空机完成 WordPress 建站、域名绑定、HTTPS 续期演练、迁移恢复。 |
+| 3.3 | Compose 项目、数据库管理、镜像更新与备份回滚、更多商店应用 | 每个模板通过双架构验证，升级失败后可恢复旧服务和数据。 |
+| 3.4 | 多用户权限、二步验证、多机任务、通知与审计 | 验证越权拒绝、会话撤销、审计导出和跨节点恢复。 |
 
+新模板须记录来源、镜像摘要、支持架构、端口、持久化路径与首次登录方式。候选版通过测试后才纳入稳定渠道。
 
 ## 一、快速开始
 
@@ -302,7 +345,7 @@ sudo systemctl restart litepanel
 - **升级**（root + systemd；离线包 + **独立渠道提供的公钥**）：
   ```bash
   sudo bash /opt/litepanel/scripts/upgrade.sh \
-    --package /path/litepanel-3.0.0-rc.2.tar.gz --pubkey /path/release-pub.pem --version 3.0.0-rc.2
+    --package /path/litepanel-3.1.0-rc.1.tar.gz --pubkey /path/release-pub.pem --version 3.1.0-rc.1
   ```
   1. 互斥锁 `/run/litepanel-upgrade.lock`；解包到临时目录（拒绝绝对路径/`..`/链接/特殊文件）；
   2. 调用 `verify-release.mjs` 校验清单、逐文件 SHA-256 与签名（默认取 `<包>.sig`，也可 `--signature` 指定；失败立即退出，不触碰现网）；

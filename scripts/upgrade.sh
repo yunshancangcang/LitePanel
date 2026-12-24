@@ -57,6 +57,7 @@ command -v systemctl >/dev/null 2>&1 || die "未找到 systemctl，本脚本只�
 command -v sha256sum >/dev/null 2>&1 || die "未找到 sha256sum（请安装 coreutils）。"
 command -v tar >/dev/null 2>&1 || die "未找到 tar。"
 
+if [[ -z $NODE_BIN && -x /opt/litepanel-runtime/node-v24.24.0/bin/node ]]; then NODE_BIN=/opt/litepanel-runtime/node-v24.24.0/bin/node; fi
 if [ -z "${NODE_BIN}" ]; then NODE_BIN="$(command -v node || true)"; fi
 [ -n "${NODE_BIN}" ] && [ -x "${NODE_BIN}" ] || die "未找到 Node.js 22+（可用 --node 或 NODE_BIN 指定）。"
 NODE_MAJOR="$("${NODE_BIN}" -p "Number(process.versions.node.split('.')[0])")"

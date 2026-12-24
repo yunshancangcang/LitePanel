@@ -29,7 +29,7 @@ export const MUTATION_ACTIONS = Object.freeze([
   'site.preview', 'site.publish', 'site.rollback',
   'backup.create', 'backup.restore', 'backup.rollback', 'backup.delete', 'backup.drill',
   'alerts.silence', 'notify.test',
-  'settings.update', 'templates.apply', 'shop.install', 'shop.start', 'shop.stop',
+  'settings.update', 'templates.apply', 'environment.install', 'shop.publish', 'shop.remove', 'shop.install', 'shop.start', 'shop.stop',
 ]);
 
 function gitProjectAllowed(value, projects) {
@@ -65,6 +65,11 @@ export function canonicalTarget(action, payload, config) {
 
 function resolveCanonical(action, body, config) {
   switch (action) {
+    case 'environment.install':
+      if(Object.keys(body).length!==1 || body.engine!=='rootless')throw new PanelError(400,'仅支持固定的 Rootless Docker 安装任务');
+      return {target:'litepanel-shop',summary:'安装独立 Docker 29.10.2，添加系统依赖与专用用户，启用用户级引擎和商店服务。保留已有 Docker。'};
+    case 'shop.publish':
+    case 'shop.remove':
     case 'shop.install':
     case 'shop.start':
     case 'shop.stop':

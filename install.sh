@@ -3,14 +3,42 @@
 # --check verifies the release without changing any service.
 set -euo pipefail
 case "${1:-}" in
-  ''|--check) ;;
-  *) echo 'Usage: bash install.sh [--check]' >&2; exit 2 ;;
+  ''|--check|--enable-shop) ;;
+  *) echo 'Usage: bash install.sh [--check|--enable-shop]' >&2; exit 2 ;;
 esac
-command -v node >/dev/null || { echo '需要系统安装 Node.js 22+' >&2; exit 1; }
-node -e 'process.exit(parseInt(process.versions.node)>=22?0:1)' || { echo '需要 Node.js 22+' >&2; exit 1; }
 if [[ "${1:-}" != --check ]]; then
   [[ "$(uname -s)" == Linux && -d /run/systemd/system ]] || { echo '需要 Linux 与 systemd' >&2; exit 1; }
   [[ "$EUID" == 0 ]] || { echo '请在 root 的 Bash 终端运行安装命令。' >&2; exit 1; }
+  umask 022
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  unset NODE_OPTIONS NODE_PATH
+fi
+runtime=/opt/litepanel-runtime/node-v24.24.0
+if [[ -x $runtime/bin/node ]]; then export PATH="$runtime/bin:$PATH"; fi
+if ! command -v node >/dev/null || ! node -e 'process.exit(parseInt(process.versions.node)>=22?0:1)'; then
+  [[ "${1:-}" != --check ]] || { echo '仅检查模式需要 Node.js 22+，不会自动安装依赖。' >&2; exit 1; }
+  case "$(uname -m)" in
+    x86_64) arch=x64; sum=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17 ;;
+    aarch64) arch=arm64; sum=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31 ;;
+    *) echo '自动安装 Node.js 仅支持 Linux x64 和 ARM64' >&2; exit 1 ;;
+  esac
+  echo '准备独立 Node.js 24.24.0，保留系统运行时…'
+  if ! command -v xz >/dev/null; then
+    command -v apt-get >/dev/null || { echo '请安装 xz-utils' >&2; exit 1; }
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get --no-remove install -y --no-install-recommends xz-utils
+  fi
+  install -d -m 0755 /opt/litepanel-runtime
+  temp=$(mktemp -d /opt/litepanel-runtime/.stage.XXXXXXXX)
+  trap 'rm -rf -- "$temp"' EXIT
+  curl -q -fsSL --proto '=https' --retry 3 --max-time 300 "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$arch.tar.xz" -o "$temp/node.tar.xz"
+  echo "$sum  $temp/node.tar.xz" | sha256sum -c -
+  mkdir "$temp/node"
+  tar -xJf "$temp/node.tar.xz" --no-same-owner -C "$temp/node" --strip-components=1 "node-v24.24.0-linux-$arch/bin/node"
+  "$temp/node/bin/node" --version
+  chmod 755 "$temp/node" "$temp/node/bin" "$temp/node/bin/node"
+  mv -T "$temp/node" "$runtime"
+  export PATH="$runtime/bin:$PATH"
 fi
 
 node --input-type=module - "$@" <<'LITEPANEL_NODE'
@@ -26,9 +54,9 @@ MCowBQYDK2VwAyEAVWHvPxobgssmdYzQngu4iiILoTKDZJrU2yFQr25C/ac=
 const base='https://raw.githubusercontent.com/yunshancangcang/LitePanel/main/';
 const dest='/opt/litepanel';
 const check=process.argv[2]==='--check';
-const clean={PATH:'/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',LANG:'C.UTF-8'};
-async function get(file){
-  const res=await fetch(base+file,{redirect:'error',signal:AbortSignal.timeout(30000)});
+const clean={PATH:path.dirname(process.execPath)+':/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',LANG:'C.UTF-8'};
+async function get(file,version='3.1.0-rc.1'){
+  const res=await fetch(base+file+'?v='+encodeURIComponent(version),{redirect:'error',signal:AbortSignal.timeout(30000)});
   if(!res.ok)throw Error('GitHub HTTP '+res.status+' '+file);
   let total=0; const chunks=[];
   for await(const c of res.body){if((total+=c.length)>2097152)throw Error('响应超限');chunks.push(c);}
@@ -58,7 +86,7 @@ async function main(){
     if(!existsSync(dest+'/scripts/upgrade.sh')||!existsSync(dest+'/package.json'))throw Error('目标目录已有其他内容，停止安装');
     const local=JSON.parse(readFileSync(dest+'/package.json'));
     if(local.name!=='litepanel')throw Error('现有目录不是 LitePanel');
-    if(!newer(data.version,local.version)){console.log('已是相同或更新版本，保留现状。');return;}
+    if(!newer(data.version,local.version)){if(process.argv[2]==='--enable-shop' && local.version===data.version)execFileSync('/bin/bash',[dest+'/scripts/enable-shop.sh'],{env:clean,stdio:'inherit'});console.log('已是相同或更新版本，保留现状。');return;}
   }
   const stage=mkdtempSync(path.join(check?tmpdir():'/var/tmp','lp-bootstrap-'));
   try{
@@ -71,7 +99,7 @@ async function main(){
     }
     for(let i=0;i<data.files.length;i+=4){
       const group=data.files.slice(i,i+4);
-      const files=await Promise.all(group.map(f=>get(f.path)));
+      const files=await Promise.all(group.map(f=>get(f.path,f.sha256)));
       for(const [n,bytes] of files.entries()){
         const f=group[n];
         if(bytes.length!==f.size||hash(bytes)!==f.sha256)throw Error('文件校验失败 '+f.path);
@@ -92,10 +120,26 @@ async function main(){
     }else{
       execFileSync('/bin/bash',[dir+'/scripts/install.sh'],opts);
     }
+    if(!existing || process.argv[2]==='--enable-shop' || existsSync('/etc/systemd/system/litepanel.service.d/managed-shop.conf')){
+      execFileSync('/bin/bash',[dir+'/scripts/enable-shop.sh'],opts);
+    }else console.log('保留现有商店权限。如需启用环境安装，请在一键命令后添加 --enable-shop。');
     const pk='/etc/litepanel/release-public.pem';
     if(!existsSync(pk))writeFileSync(pk,key,{flag:'wx',mode:0o644});
     execFileSync('systemctl',['is-active','--quiet','litepanel.service'],opts);
-    console.log('LitePanel '+data.version+' 已启动。');
+    const config=readFileSync('/etc/litepanel/litepanel.env','utf8');
+    const port=Number(config.match(/^PANEL_PORT=(\d+)$/m)?.[1]||8765);
+    for(let i=0;i<25;i++){
+      try{
+        const response=await fetch('http://127.0.0.1:'+port+'/healthz',{redirect:'error',signal:AbortSignal.timeout(2000)});
+        const state=await response.json();
+        if(response.ok && state.ready && state.version===data.version){
+          console.log('LitePanel '+data.version+' 健康检查通过 · http://127.0.0.1:'+port);
+          return;
+        }
+      }catch{}
+      await new Promise(done=>setTimeout(done,600));
+    }
+    throw Error('面板尚未就绪，运行 journalctl -u litepanel -n 50 --no-pager 检查。');
   } finally {rmSync(stage,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error('LitePanel 安装停止：'+e.message);process.exitCode=1;});

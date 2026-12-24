@@ -17,6 +17,7 @@ import { createFiles } from './files.mjs';
 import { createSystemd } from './systemd.mjs';
 import { createDocker } from './docker.mjs';
 import { createCaddy } from './caddy.mjs';
+import { environment } from './environment.mjs';
 import { createShop, SHOP_SOCKET } from './shop.mjs';
 import { createCompose } from './compose.mjs';
 import { createWaf } from './waf.mjs';
@@ -34,7 +35,7 @@ import { canonicalTarget, isMutationAction } from './policy.mjs';
 import { normalizeBackupId, normalizeLines } from './validate.mjs';
 import { createAuth, loadPasswordRecord, parseCookies, serializeCookie } from './auth.mjs';
 
-export const VERSION = '3.0.0-rc.2';
+export const VERSION = '3.1.0-rc.1';
 
 function baseHeaders(config) {
   const connectSrc = ["'self'", ...config.allowedOrigins].join(' ');
@@ -62,11 +63,13 @@ function baseHeaders(config) {
   };
 }
 
-export async function createPanel({ rootDir, env = process.env, token: tokenOption, execFileImpl, runner: runnerOption, shopTransport, fetchImpl, now = Date.now, logger = console, platform = process.platform } = {}) {
+export async function createPanel({ rootDir, env = process.env, token: tokenOption, execFileImpl, runner: runnerOption, shopTransport, envTransport, fetchImpl, now = Date.now, logger = console, platform = process.platform } = {}) {
   if (!rootDir) throw new Error('缺少 rootDir');
   const config = await loadConfig({ rootDir, env });
   if (env.PANEL_SHOP_SOCKET && env.PANEL_SHOP_SOCKET !== SHOP_SOCKET) throw new Error('PANEL_SHOP_SOCKET 需要使用独立商店服务的固定套接字');
-  const shop = createShop({enabled:platform==='linux' && env.PANEL_SHOP_SOCKET === SHOP_SOCKET, writeEnabled:config.writeEnabled,send:shopTransport});
+  const managedShop=platform==='linux' && env.PANEL_MANAGED_SHOP==='1';
+  const setup=envTransport || environment({enabled:managedShop,platform,now});
+  const shop = createShop({enabled:managedShop || (platform==='linux' && env.PANEL_SHOP_SOCKET === SHOP_SOCKET), writeEnabled:managedShop || config.writeEnabled,send:shopTransport});
   let token = tokenOption || '';
   if (!token && config.tokenFile) {
     try {
@@ -230,7 +233,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
 
   function meta() {
     return {
-      version: VERSION,
+      version: VERSION, managedShop,
       hostname: os.hostname(),
       platform,
       writeEnabled: config.writeEnabled,
@@ -443,7 +446,8 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
     return parsed;
   }
 
-  function assertWritable() {
+  function assertWritable(action) {
+    if(managedShop && ['environment.install','shop.install','shop.start','shop.stop','shop.remove','shop.publish'].includes(action))return;
     if (!config.writeEnabled) {
       throw new PanelError(403, '写入操作已关闭。请使用 PANEL_ENABLE_WRITES=1 重新启动面板后再试。', { code: 'READ_ONLY' });
     }
@@ -460,7 +464,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
     let status = 200;
     let message = '';
     try {
-      assertWritable();
+      assertWritable(action);
       const canonical = canonicalTarget(action, payload, config);
       target = canonical.target;
       const header = req.headers['x-panel-confirm'];
@@ -703,7 +707,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
       case '/api/confirm': {
         if (method !== 'POST') return methodNotAllowed(res, 'POST');
         const body = await json();
-        assertWritable();
+        assertWritable(body.action);
         if (!isMutationAction(body.action)) throw new PanelError(400, '不支持的敏感操作');
         const canonical = canonicalTarget(body.action, body.payload ?? {}, config);
         const issued = confirm.issue({ action: body.action, target: canonical.target, summary: canonical.summary, digest: canonical.digest });
@@ -1047,6 +1051,17 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
         return sendJson(res, 200, result);
       }
 
+      case '/api/environment': {
+        if(method==='GET') return sendJson(res,200,await setup.read());
+        if(method!=='POST')return methodNotAllowed(res,'GET, POST');
+        const body=await json();
+        const result=await runAuthorized(req,'environment.install',body,async()=>{
+          if(!managedShop)throw new PanelError(403,'未启用环境管理');
+          if((await shop.read()).ready)throw new PanelError(409,'商店引擎已连接');
+          return setup.start();
+        });
+        return sendJson(res,202,result);
+      }
       case '/api/shop':
         if (method !== 'GET') return methodNotAllowed(res,'GET');
         return sendJson(res,200,await shop.read());
@@ -1059,7 +1074,7 @@ export async function createPanel({ rootDir, env = process.env, token: tokenOpti
       case '/api/shop/action': {
         if (method !== 'POST') return methodNotAllowed(res,'POST');
         const {op,payload} = await json();
-        if (!['install','start','stop'].includes(op) || !payload || typeof payload!=='object' || Array.isArray(payload))
+        if (!['install','start','stop','remove','publish'].includes(op) || !payload || typeof payload!=='object' || Array.isArray(payload))
           throw new PanelError(400,'商店操作参数无效');
         const result=await runAuthorized(req,'shop.'+op,payload,()=>shop.mutate(op,payload));
         return sendJson(res,200,result);

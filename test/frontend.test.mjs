@@ -8,7 +8,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const read = (name) => readFile(path.join(root, name), 'utf8');
 const exists = (name) => access(path.join(root, name)).then(() => true, () => false);
 
-const EXPECTED_TABS = ['overview', 'files', 'backups', 'services', 'docker', 'sites', 'templates', 'audit', 'settings'];
+const EXPECTED_TABS = ['overview','templates','environment','docker','sites','files','services','backups','audit','settings'];
 
 test('前端 HTML：静态资源引用、CSP 兼容（无内联脚本/事件）与基础无障碍结构', async () => {
   const html = await read('index.html');
@@ -45,7 +45,7 @@ test('前端 HTML：静态资源引用、CSP 兼容（无内联脚本/事件）�
   assert.match(html, /<html lang="zh-CN">/);
 });
 
-test('前端页签结构：9 个页签与面板一一对应，关键交互容器存在且无重复 id', async () => {
+test('前端页签结构：10 个页签与面板一一对应，关键交互容器存在且无重复 id', async () => {
   const html = await read('index.html');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   const dup = ids.filter((id, index) => ids.indexOf(id) !== index);
@@ -55,14 +55,14 @@ test('前端页签结构：9 个页签与面板一一对应，关键交互容器
   const tabs = [...html.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]);
   const panels = [...html.matchAll(/data-panel="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(tabs, EXPECTED_TABS);
-  assert.deepEqual(panels, EXPECTED_TABS);
+  assert.deepEqual(panels.sort(), [...EXPECTED_TABS].sort());
   for (const tab of tabs) {
     assert.equal(idSet.has(`panel-${tab}`), true, `缺少面板 panel-${tab}`);
   }
   assert.match(html, /class="tab active" data-tab="overview"[^>]*aria-selected="true"/);
   assert.match(html, /id="tabs"[^>]*role="tablist"/);
-  assert.equal((html.match(/role="tab"/g) || []).length, 9);
-  assert.equal((html.match(/role="tabpanel"/g) || []).length, 9);
+  assert.equal((html.match(/role="tab"/g) || []).length, EXPECTED_TABS.length);
+  assert.equal((html.match(/role="tabpanel"/g) || []).length, EXPECTED_TABS.length);
 
   for (const required of [
     'gate', 'gateForm', 'tokenInput', 'gateError',

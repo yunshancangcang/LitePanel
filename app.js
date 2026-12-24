@@ -8,7 +8,7 @@
   const TAB_KEY = 'litepanel.tab.v1';
   const LEGACY_TOKEN_KEY = 'vps-panel-token';
   const DEFAULT_HOST = { id: 'local', name: '本机（当前地址）', base: '' };
-  const TABS = ['overview', 'files', 'backups', 'services', 'docker', 'sites', 'templates', 'audit', 'settings'];
+  const TABS = ['overview', 'environment', 'files', 'backups', 'services', 'docker', 'sites', 'templates', 'audit', 'settings'];
   const $ = (id) => document.getElementById(id);
 
   class UnauthorizedError extends Error {}
@@ -97,7 +97,7 @@
     return Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : 0;
   }
   function toneColor(value) {
-    return value >= 90 ? '#ff7a8a' : value >= 70 ? '#ffc766' : '#54e3c4';
+    return value >= 90 ? '#d63c53' : value >= 70 ? '#d79115' : '#0aa482';
   }
   function fmtBytes(value) {
     const number = Number(value);
@@ -336,7 +336,7 @@
     });
   }
 
-  function askForm({ title, hint = '', multiline = false, value = '', placeholder = '', okLabel = '确定' }) {
+  function askForm({ title, secret=false, hint = '', multiline = false, value = '', placeholder = '', okLabel = '确定' }) {
     return new Promise((resolve) => {
       const modal = $('formModal');
       const text = $('formModalText');
@@ -348,6 +348,8 @@
       $('formModalOk').textContent = okLabel;
       text.hidden = !multiline;
       input.hidden = multiline;
+      input.type=secret?'password':'text';
+      input.autocomplete=secret?'new-password':'off';
       if (multiline) {
         text.value = value;
         text.placeholder = placeholder || '';
@@ -358,6 +360,7 @@
       modal.hidden = false;
       const cleanup = (result) => {
         modal.hidden = true;
+        input.value='';text.value='';
         $('formModalOk').removeEventListener('click', onOk);
         $('formModalCancel').removeEventListener('click', onCancel);
         $('formModalClose').removeEventListener('click', onCancel);
@@ -978,12 +981,18 @@
     memos:'M4 3h16v13l-5 5H4zM8 8h8M8 12h6M15 21v-5h5',
     freshrss:'M4 4a16 16 0 0 1 16 16M4 10a10 10 0 0 1 10 10M6 20a2 2 0 1 0 0-4 2 2 0 1 0 0 4',
     stirling:'M6 2h8l5 5v15H6zM14 2v6h5M9 13h7M9 17h5',
+    nginx:'M3 4h18v16H3zM3 9h18M8 17v-5l8 5v-5',
+    postgres:'M4 6a8 3.5 0 1 1 16 0 8 3.5 0 1 1-16 0v12a8 3.5 0 0 0 16 0V6M4 12a8 3.5 0 0 0 16 0',
+    redis:'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+    kanboard:'M3 4h18v16H3z M8 4v16M15 4v16',
+    opengist:'M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16',
+    changedetection:'M2 12q10-16 20 0-10 16-20 0 M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
     actual:'M4 4v16h17M9 16v-5m5 5V5m5 11V9'
   };
   function shopIcon(id) {
     const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
     svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
-    path.setAttribute('d',glyphs[id] || glyphs.homepage); svg.append(path);
+    path.setAttribute('d',glyphs[id] || glyphs.memos); svg.append(path);
     return h('span',{class:'shop-icon',dataset:{icon:id}},svg);
   }
   function shopView(docker) {
@@ -996,10 +1005,7 @@
     const check=h('button',{class:'btn',type:'button',onclick:()=>loadShop('all')},'检查 GitHub 版本');
     const retry=h('button',{class:'btn ghost',type:'button',onclick:()=>loadShop()},'刷新状态');
     const head=h('div',{class:'shop-head'},h('div',{},h('span',{class:'eyebrow'},docker?'CONTAINER IMAGES':'APPLICATIONS'),h('h2',{},docker?'Docker 商店':'应用商店')),h('div',{class:'shop-actions'},retry,check));
-    const setup=h('details',{class:'shop-help'},h('summary',{},'如何开启安装？'),
-      h('p',{},'在 VPS 上为独立用户 litepanel-shop 配置 Rootless Docker 28+，启用 litepanel-shop.service。在面板环境文件中设置以下两项，重启面板后刷新。'),
-      h('pre',{},'PANEL_SHOP_SOCKET=/run/litepanel-shop/worker.sock\nPANEL_ENABLE_WRITES=1'),
-      h('span',{},'详见 README 的商店配置。面板无需访问 Docker 套接字。'));
+    const setup=h('div',{class:'shop-help'},h('span',{},'启用独立商店引擎后，即可安装和管理应用。'),h('button',{type:'button',class:'btn primary-sm',onclick:()=>setTab('environment')},'配置运行环境 →'));
     toolbar.append(filters,search);
     root.replaceChildren(head,toolbar,note,setup,list);
     function render() {
@@ -1010,9 +1016,9 @@
       setup.hidden=Boolean(ready && writeEnabled);
       const status=ready?(writeEnabled?'可安装':'当前只读')+' · '+arch+' · 已安装 '+count+' 款':reason;
       note.textContent=storeJob || status+(busy?' · 正在操作 '+busy:'')+' · 版本核验结果缓存 1 小时';
-      filters.replaceChildren(...['全部','必备','推荐','已安装'].map(label=>h('button',{class:'btn '+(label===storeFilter?'on':''),type:'button','aria-pressed':String(label===storeFilter),onclick:()=>{storeFilter=label;render();}},label)));
-      const rows=apps.filter(app=>(storeFilter==='全部'||storeFilter===app.group||(storeFilter==='已安装'&&containers[app.id])) &&
-        [app.name,app.category,app.description,app.repo,app.image].join(' ').toLowerCase().includes(storeQuery.trim().toLowerCase()));
+      filters.replaceChildren(...['全部','必备','推荐','已安装',...new Set(apps.map(a=>a.category))].map(label=>h('button',{class:'btn '+(label===storeFilter?'on':''),type:'button','aria-pressed':String(label===storeFilter),onclick:()=>{storeFilter=label;render();}},label)));
+      const rows=apps.filter(app=>(storeFilter==='全部'||storeFilter===app.group||storeFilter===app.category||(storeFilter==='已安装'&&containers[app.id])) &&
+        [app.id,app.name,app.category,app.description,app.repo,app.image].join(' ').toLowerCase().includes(storeQuery.trim().toLowerCase()));
       list.replaceChildren(...rows.map(app=>{
         const row=containers[app.id], running=row?.state==='running';
         const port=row?.port ?? storePorts.get(app.id) ?? app.port;
@@ -1026,10 +1032,12 @@
           h('p',{},app.hint),h('p',{},app.arches.join(' / ')+' · '+(app.live?'在线核验':'内置清单')+' '+app.checked.slice(0,10)),
           h('code',{},app.image+':'+app.tag+'\n'+app.digest),
           h('p',{},app.mounts.length?'持久卷挂载到 '+app.mounts.join('、'):'无持久卷'),
-          h('a',{href:'https://github.com/'+app.repo+'/releases/tag/'+encodeURIComponent(app.release),target:'_blank',rel:'noopener noreferrer'},'查看 GitHub 发布说明 ↗'));
+          app.hub?h('a',{href:'https://hub.docker.com/_/'+app.id,target:'_blank',rel:'noopener noreferrer'},'Docker 官方镜像 ↗'):h('a',{href:'https://github.com/'+app.repo+'/releases/tag/'+encodeURIComponent(app.release),target:'_blank',rel:'noopener noreferrer'},'查看 GitHub 发布说明 ↗'));
         const control=h('button',{type:'button',class:'btn '+(row?'':'primary-sm'),disabled,
           onclick:()=>operateShop(app,row,Number(portInput.value))},row?(running?'停止':'启动'):supported?'一键安装':'架构不支持');
         const line=h('div',{class:'shop-foot'},h('label',{},'端口 ',portInput),control);
+        if(app.id==='nginx'&&running)line.append(action('发布首页',()=>publishHome(row),false,disabled));
+        if(row && !running)line.append(h('button',{type:'button',class:'btn danger',disabled,onclick:()=>operateShop(app,row,port,true)},'移除'));
         return h('article',{class:'shop-item',dataset:{app:app.id}},title,
           h('div',{class:'shop-body'},docker?h('code',{},app.image+':'+app.tag):h('p',{},app.description),
           docker?h('p',{},'127.0.0.1 → '+app.target+'/tcp · '+app.mounts.length+' 个持久卷'):null,
@@ -1037,7 +1045,7 @@
           row?h('code',{},'ssh -N -L '+row.port+':127.0.0.1:'+row.port+' 用户@VPS'):null,
           app.warning?h('p',{class:'hint warn'},app.warning):null,detail),line);
       }));
-      if(!rows.length)list.append(h('p',{class:'hint'},storeQuery?'未找到匹配的应用。':ready?'暂无商店安装记录。':'连接商店服务后可查看安装记录。'));
+      if (!rows.length)list.append(h('p',{class:'hint'},storeQuery?'未找到匹配的应用。':ready?'暂无商店安装记录。':'连接商店服务后可查看安装记录。'));
     }
     search.addEventListener('input',()=>{storeQuery=search.value;render();});
     return ()=>{search.value=storeQuery;render();};
@@ -1057,11 +1065,21 @@
     }catch(e){if(seq===storeSeq){storeData={apps:[],reason:e.message};errorToast(e);}}
     finally{if(seq===storeSeq){storeJob='';paintShop();}}
   }
-  async function operateShop(app,row,port) {
+  async function publishHome(row){
+    const seq=storeSeq;
+    const html=await askForm({title:'发布 Nginx 首页',hint:'粘贴完整 HTML，最多 32 KiB。确认后覆盖原首页，请事先保存副本。',multiline:true,placeholder:'<!doctype html>…',okLabel:'下一步'});
+    if(html===null||seq!==storeSeq)return;
+    const payload={id:'nginx',container:row.container,html};
+    const confirm=await confirmAction('shop.publish',payload,{title:'发布到 127.0.0.1:'+row.port,okLabel:'覆盖首页'});
+    if(!confirm||seq!==storeSeq)return;
+    try{const r=await api('/api/shop/action',{method:'POST',body:{op:'publish',payload},confirm});toast(r.message);}
+    catch(e){errorToast(e);}
+  }
+  async function operateShop(app,row,port,remove=false) {
     if(storeJob)return;
     if(!row&&(!Number.isInteger(port)||port<18000||port>18999)){toast('本机端口范围为 18000–18999',true);return;}
-    const seq=++storeSeq, id=app.id,op=!row?'install':row.state==='running'?'stop':'start';
-    const verb={start:'启动',stop:'停止',install:'安装'}[op];
+    const seq=++storeSeq, id=app.id,op=remove?'remove':!row?'install':row.state==='running'?'stop':'start';
+    const verb={start:'启动',stop:'停止',install:'安装',remove:'移除容器并保留数据卷'}[op];
     let submitted=false;
     try{
       storeJob='准备'+verb+' '+app.name+'…';paintShop();
@@ -1073,6 +1091,10 @@
         app=res.apps.find(a=>a.id===id);
       }
       const payload=row?{id,container:row.container}:{id,port,tag:app.tag,digest:app.digest};
+      if(!row && app.secret){
+        payload.password=await askForm({title:'设置 '+app.name+' 密码',secret:true,hint:app.hint+' 请保存密码。使用 16–96 位字母、数字或 _.!@%+=-。',okLabel:'下一步'});
+        if(payload.password===null||seq!==storeSeq)return;
+      }
       const extra=row?'容器 '+row.container.slice(0,12):[app.warning,app.hint,'仅本机访问，远程使用 SSH 隧道。',
         app.mounts.length?'数据卷路径 '+app.mounts.join('、'):'无持久卷'].filter(Boolean).join('\n');
       const confirm=await confirmAction('shop.'+op,payload,{title:'确认'+verb+' '+app.name,extra,okLabel:'确认'+verb});
@@ -1082,9 +1104,10 @@
       const res=await api('/api/shop/action',{method:'POST',body:{op,payload},confirm});
       if(seq===storeSeq)toast(res.message);
     }catch(e){if(seq===storeSeq)errorToast(e);}
-    finally{if(seq===storeSeq){storeJob='';paintShop();if(submitted)await loadShop();}}
+    finally{if(seq===storeSeq){storeJob='';paintShop();if(submitted){await loadShop();refreshRuntime();}}}
   }
   function resetShop(){
+    clearTimeout(runtimeTimer);runtimeSeq++;$('runtimeView').replaceChildren();$('engineStatus').replaceChildren();$('summaryStatus').textContent='正在检测应用环境';
     storeSeq++;storeData=null;storeJob='';storeQuery='';storeFilter='全部';storePorts.clear();paintShop();
   }
   $('dockerMarketBtn').addEventListener('click',()=>{
@@ -1095,9 +1118,94 @@
     if(visible)loadShop();
   });
 
+  let runtimeTimer, runtimeSeq=0;
+  const icons={
+    overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    environment:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+    templates:'M4 10v10h16V10 M2 10l3-6h14l3 6q-2 4-5 1-2 3-5 0-3 3-5 0-3 3-5-1M10 20v-5h4v5',
+    docker:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+    files:'M2 6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v10H2z M2 10h20',
+    backups:'M4 10a8 8 0 1 1 1 7M4 5v5h5M12 7v6l4 2',
+    sites:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
+    services:'M3 3h18v7H3zM3 14h18v7H3zM7 6.5h2M7 17.5h2',
+    audit:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
+    settings:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z'
+  };
+  function icon(d){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+    svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
+    p.setAttribute('d',d); svg.append(p); return svg;
+  }
+  document.querySelectorAll('#tabs .tab').forEach(t=>t.prepend(icon(icons[t.dataset.tab])));
+  document.querySelectorAll('[data-open]').forEach(t=>t.onclick=()=>setTab(t.dataset.open));
+  const goShop=(installed=false)=>{
+    storeFilter=installed?'已安装':'全部';storeQuery='';paintShop();setTab('templates');
+  };
+  function action(text,onclick,primary=false,disabled=false){
+    return h('button',{type:'button',class:'btn '+(primary?'primary-sm':''),onclick,disabled},text);
+  }
+  async function provision(){
+    const epoch=state.epoch;
+    const body={engine:'rootless'};
+    const confirm=await confirmAction('environment.install',body,{title:'安装商店运行环境',extra:'仅用于 Debian 13。将下载经摘要校验的 Docker 和 RootlessKit，通过 APT 补齐依赖，创建 litepanel-shop 用户并配置开机启动。容器只绑定回环地址。',okLabel:'开始安装'});
+    if(!confirm || epoch!==state.epoch)return;
+    try{
+      await api('/api/environment',{method:'POST',body,confirm});
+      if(epoch===state.epoch){ toast('任务已提交，可离开此页');refreshRuntime(); }
+    }catch(e){if(epoch===state.epoch)errorToast(e);}
+  }
+  async function refreshRuntime(){
+    clearTimeout(runtimeTimer);
+    const seq=++runtimeSeq;
+    const view=$('runtimeView');
+    if(!view.childElementCount)view.textContent='正在检查主机和运行环境…';
+    try{
+      const [env,shop]=await Promise.all([api('/api/environment'),api('/api/shop')]);
+      if(seq!==runtimeSeq)return;
+      const rows=Object.entries(shop.containers||{});
+      const ready=shop.ready, working=env.status==='running'&&!ready;
+      const apps=shop.apps||[], installed=rows.length, running=rows.filter(([,v])=>v.state==='running').length;
+      const status=ready?'已连接':working?'安装中':env.status==='failed'?'安装失败':env.status==='done'?'连接异常':env.available?'待安装':'未连接';
+      const detail=ready?'已安装 '+installed+' 个应用，运行中 '+running+' 个':working?env.detail:
+        !env.compatible?'自动配置支持 Debian 13 的 x64 和 ARM64 主机。其他系统可手动连接商店服务。':
+        !env.enabled?'请使用一键脚本的 --enable-shop 参数启用独立商店权限。':
+        !env.available?'检查 litepanel-setup.path 是否启动，确认运行目录权限。':
+        env.status==='failed'?'失败阶段 · '+env.detail:env.status==='done'?shop.reason:'独立用户运行，保留系统已有 Docker 和容器。';
+      $('summaryStatus').textContent='商店引擎'+status+'  ·  '+apps.length+' 款应用'+(ready?'  ·  '+running+' 个运行中':'');
+      const jump=()=>ready?goShop(true):setTab('environment');
+      const mainAction=ready?action('打开应用商店',()=>goShop(),true):
+        action(working?'正在安装…':env.status==='failed'||env.status==='done'?'重试安装':'安装 Docker',provision,true,working||!env.available);
+      const unit=(name,key,desc,tag,button)=>h('article',{class:'runtime-unit'},
+        icon(icons[key]),h('div',{},h('strong',{},name),h('p',{},desc)),h('span',{class:'state-tag'},tag),button);
+      const help=env.status==='failed'||env.status==='done'?'journalctl -u litepanel-setup.service -u litepanel-shop.service -n 60 --no-pager':
+        !env.enabled&&env.compatible?'bash <(curl -fsSL https://raw.githubusercontent.com/yunshancangcang/LitePanel/main/install.sh) --enable-shop':'';
+      view.replaceChildren(h('section',{class:'card runtime-card'},
+        h('div',{class:'card-head'},h('h2',{},env.os+' · '+env.arch),action('重新检测',refreshRuntime)),
+        unit('面板运行时','environment','Node.js '+env.node,'运行中'),
+        unit('Rootless Docker','docker',detail,status,mainAction),
+          unit('应用商店','templates',apps.length+' 个应用 · 版本与镜像摘要核验',ready&&shop.writeEnabled?'可安装':'可浏览',action('浏览应用',()=>goShop())),
+        !ready&&help?h('pre',{class:'setup-hint'},help):null),
+        h('section',{class:'card runtime-card'},h('div',{class:'card-head'},h('h2',{},'常用环境')),
+          h('div',{class:'stacks'},apps.filter(a=>a.hub).map(a=>h('div',{},shopIcon(a.id),h('strong',{},a.name),h('small',{},a.tag),
+            action(shop.containers?.[a.id]?'管理':'去安装',()=>{goShop();storeQuery=a.id;paintShop();},false,!ready))))),
+        h('section',{class:'card runtime-card'},h('div',{class:'card-head'},h('h2',{},'商店容器'),action('管理应用',()=>goShop(true))),
+          rows.length?rows.map(([id,c])=>unit(apps.find(a=>a.id===id)?.name||id,'services','127.0.0.1:'+c.port+' · '+c.tag,c.state==='running'?'运行中':'已停止',action('管理',()=>{goShop(true);storeQuery=id;paintShop();}))):
+            h('p',{class:'hint'},ready?'尚未安装应用。进入应用商店选择服务。':'引擎连接后可以查看容器及端口。')));
+      $('engineStatus').replaceChildren(unit('商店引擎 · '+status,'docker',detail,ready?'Rootless':'Docker',action(ready?'已安装应用':'配置运行环境',jump,true)));
+      if(working)runtimeTimer=setTimeout(refreshRuntime,3000);
+      if(ready && !storeData?.ready && ['templates','docker'].includes(state.tab))loadShop();
+    }catch(e){
+      if(seq!==runtimeSeq)return;
+      $('summaryStatus').textContent='未能获取运行环境';
+      view.replaceChildren(h('p',{class:'hint error'},e.message),action('重新检测',refreshRuntime));
+    }
+  }
+
   function setTab(tab) {
     if (!TABS.includes(tab)) tab = 'overview';
     state.tab = tab;
+    $('pageTitle').textContent=document.querySelector('#tabs [data-tab="'+tab+'"]').textContent;
+    window.scrollTo({top:0});
     try { sessionStorage.setItem(TAB_KEY, tab); } catch { /* 忽略 */ }
     document.querySelectorAll('#tabs .tab').forEach((button) => {
       const active = button.dataset.tab === tab;
@@ -1111,16 +1219,18 @@
   }
   function loadTab(tab) {
     switch (tab) {
+      case 'environment': refreshRuntime(); break;
       case 'files': loadFiles(); loadTrash(); break;
       case 'backups': loadBackups(); break;
       case 'services': loadServices(); break;
-      case 'docker': loadDocker(); loadCompose(); if(!$('dockerShop').hidden)loadShop(); break;
+      case 'docker': refreshRuntime(); loadDocker(); loadCompose(); if(!$('dockerShop').hidden)loadShop(); break;
       case 'sites': loadCaddy(); loadStaticSites(); break;
-      case 'templates': loadShop(); loadTemplates(); break;
+      case 'templates': refreshRuntime(); loadShop(); loadTemplates(); break;
       case 'audit': loadAudit(true); break;
       case 'settings': loadSettings(); break;
       case 'overview':
       default:
+        refreshRuntime();
         loadAlertsBanner();
         loadOverviewServices();
         loadReport();
@@ -2540,10 +2650,11 @@
     if (meta.settingsWarning) add('设置文件提示', meta.settingsWarning);
   }
   function applyMeta() {
+    $('railVersion').textContent=state.meta?.version||'';
     const banner = $('writeBanner');
     if (state.meta && !state.meta.writeEnabled) {
       banner.hidden = false;
-      banner.textContent = '只读模式：文件保存/新建/上传/删除、备份恢复与删除、服务重启、Docker 启停、Compose 操作、Caddy 写入、WAF 变更、静态站点预览/发布/回滚、模板应用和设置保存均已关闭。需在目标主机以 PANEL_ENABLE_WRITES=1 重启面板后开启；浏览、下载、日志与状态查看仍可使用。';
+      banner.textContent = state.meta.managedShop ? '系统文件和服务只读 · 已启用独立商店权限' : '系统操作只读 · 可在设置中查看主机权限';
     } else {
       banner.hidden = true;
     }

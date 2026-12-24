@@ -17,6 +17,7 @@ export function createShelf({resolve = resolveRelease, now = Date.now} = {}) {
       live:Boolean(entry?.data), warning:entry?.warning || '' };
   }
   function refresh(app) {
+    if(app.hub)return;
     if (pending.has(app.id)) return pending.get(app.id);
     const old = entries.get(app.id);
     if (old && now() < old.next) return;
@@ -51,7 +52,7 @@ export async function freePort(port) {
 }
 
 // Only the separate worker owns this engine. Web requests cannot provide flags, paths or commands.
-export function createShopEngine({docker, arch = process.arch, shelf=createShelf(), probe=freePort}) {
+export function createShopEngine({docker, copy, arch = process.arch, shelf=createShelf(), probe=freePort}) {
   let busy = '';
   const machine = arch === 'x64' ? 'amd64' : arch;
   async function list() {
@@ -105,9 +106,12 @@ export function createShopEngine({docker, arch = process.arch, shelf=createShelf
       await ensureResource('volume',volume,app.id);
       args.push('--mount',`type=volume,src=${volume},dst=${target}`);
     }
-    const cid=(await docker([...args,ref],30000)).trim();
+    if(app.id==='postgres')args.push('--env','POSTGRES_PASSWORD_FILE=/litepanel-password');
+    const command=app.id==='redis'?['redis-server','/litepanel-redis.conf']:[];
+    const cid=(await docker([...args,ref,...command],30000)).trim();
     if(!idRE.test(cid)) throw new PanelError(502,'创建结果不明确，请刷新检查');
     try {
+      if(app.secret)await copy(cid,app.id,payload.password);
       await docker(['container','start',cid],30000);
       const current=(await list())[app.id];
       if(current?.container!==cid || current.state!=='running') throw new PanelError(502,'容器未正常启动');
@@ -133,6 +137,16 @@ export function createShopEngine({docker, arch = process.arch, shelf=createShelf
       const containers=await list();
       if(op==='install') return await install(app,payload,containers);
       if(containers[app.id]?.container!==payload.container) throw new PanelError(409,'目标容器已变更，操作取消');
+      if(op==='publish'){
+        if(containers.nginx.state!=='running')throw new PanelError(409,'请先启动 Nginx');
+        await copy(payload.container,'nginx',payload.html);
+        return {ok:true,message:'已更新 Nginx 首页'};
+      }
+      if(op==='remove'){
+        if(!['exited','created','dead'].includes(containers[app.id].state))throw new PanelError(409,'请先停止应用，再移除容器');
+        await docker(['container','rm',payload.container],45000);
+        return {ok:true,message:app.name+' 已移除，数据卷和网络已保留'};
+      }
       await docker(['container',op,payload.container],45000);
       return {ok:true,message:app.name+(op==='start'?' 已启动':' 已停止')};
     } finally {busy='';}
@@ -144,7 +158,7 @@ export function callShop(request, socketPath=SHOP_SOCKET) {
     const sock=net.createConnection(socketPath);
     let response='';
     const fail=()=>{sock.destroy();reject(new PanelError(503,'无法连接商店服务，请检查 litepanel-shop 服务及套接字权限'));};
-    sock.setTimeout(request.op==='list'?20000:request.op==='check'?65000:510000,fail);
+    sock.setTimeout(request.op==='list'?20000:request.op==='check'?150000:510000,fail);
     sock.on('error',fail);
     sock.on('connect',()=>sock.write(JSON.stringify(request)+'\n'));
     sock.setEncoding('utf8');

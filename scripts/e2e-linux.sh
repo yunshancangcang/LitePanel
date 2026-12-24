@@ -106,8 +106,8 @@ PKG="$(ls -1 /tmp/dist/litepanel-*.tar.gz | head -n1)"
 sha256sum -c "${PKG}.sha256"
 
 echo "[5/9] 连续升级两次（幂等）"
-bash /tmp/src/scripts/upgrade.sh --package "${PKG}" --pubkey /tmp/release-pub.pem --version 3.0.0-rc.2
-bash /tmp/src/scripts/upgrade.sh --package "${PKG}" --pubkey /tmp/release-pub.pem --version 3.0.0-rc.2
+bash /tmp/src/scripts/upgrade.sh --package "${PKG}" --pubkey /tmp/release-pub.pem --version 3.1.0-rc.1
+bash /tmp/src/scripts/upgrade.sh --package "${PKG}" --pubkey /tmp/release-pub.pem --version 3.1.0-rc.1
 test -d /opt/litepanel.previous
 test -d /opt/litepanel && test -f /opt/litepanel/server.mjs
 grep -q "hello-e2e" /var/lib/litepanel/e2e-data-marker

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <meta name="referrer" content="no-referrer">
   <title>LitePanel 轻量 VPS 面板</title>
   <link rel="stylesheet" href="/styles.css">
@@ -13,14 +13,7 @@
   <div class="app" id="app">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" stroke-width="1.5"/>
-            <path d="m8.5 12 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </div>
-        <div>
-          <h1>LitePanel 轻量 VPS 面板</h1>
+        <div><h1 id="pageTitle">概览</h1>
           <p class="brand-sub"><span id="hostName">—</span><span class="sep">/</span><span id="platformLine">—</span></p>
         </div>
       </div>
@@ -43,22 +36,38 @@
 
     <div class="write-banner" id="writeBanner" hidden></div>
 
-    <nav class="tabs" id="tabs" role="tablist" aria-label="功能页签">
-      <button class="tab active" data-tab="overview" role="tab" type="button" aria-selected="true">概览</button>
-      <button class="tab" data-tab="files" role="tab" type="button" aria-selected="false">文件</button>
-      <button class="tab" data-tab="backups" role="tab" type="button" aria-selected="false">备份</button>
-      <button class="tab" data-tab="services" role="tab" type="button" aria-selected="false">服务</button>
-      <button class="tab" data-tab="docker" role="tab" type="button" aria-selected="false">Docker</button>
-      <button class="tab" data-tab="sites" role="tab" type="button" aria-selected="false">网站</button>
-      <button class="tab" data-tab="templates" role="tab" type="button" aria-selected="false">应用商店</button>
-      <button class="tab" data-tab="audit" role="tab" type="button" aria-selected="false">审计</button>
-      <button class="tab" data-tab="settings" role="tab" type="button" aria-selected="false">设置</button>
-    </nav>
+    <aside class="rail">
+      <div class="wordmark"><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path fill="#37d0a4" d="M2 8 16 1l14 7-14 7Z"/><path fill="#72e7c6" d="m2 13 14 7 14-7v6l-14 7-14-7Z"/><path fill="#17ac89" d="m2 22 14 7 14-7v3l-14 7-14-7Z"/></svg>LitePanel</div>
+      <nav class="tabs" id="tabs" role="tablist" aria-label="主导航">
+        <span class="nav-label">工作台</span>
+        <button class="tab active" data-tab="overview" role="tab" type="button" aria-selected="true">概览</button>
+        <button class="tab" data-tab="templates" role="tab" type="button">应用商店</button>
+        <button class="tab" data-tab="environment" role="tab" type="button">运行环境</button>
+        <button class="tab" data-tab="docker" role="tab" type="button">Docker</button>
+        <span class="nav-label">服务器</span>
+        <button class="tab" data-tab="sites" role="tab" type="button">网站</button>
+        <button class="tab" data-tab="files" role="tab" type="button">文件</button>
+        <button class="tab" data-tab="services" role="tab" type="button">服务</button>
+        <button class="tab" data-tab="backups" role="tab" type="button">备份</button>
+        <span class="nav-label">管理</span>
+        <button class="tab" data-tab="audit" role="tab" type="button">审计</button>
+        <button class="tab" data-tab="settings" role="tab" type="button">设置</button>
+      </nav>
+      <div class="rail-foot"><span class="pulse"></span> LitePanel <span id="railVersion"></span></div>
+    </aside>
+
 
     <main>
+      <section class="panel" id="panel-environment" data-panel="environment" role="tabpanel" hidden>
+        <div id="runtimeView" aria-live="polite"></div>
+      </section>
       <!-- 概览 -->
       <section class="panel" id="panel-overview" data-panel="overview" role="tabpanel">
         <div class="alert-banner" id="alertBanner" hidden></div>
+        <div class="quick" id="quick">
+          <div><strong>快捷操作</strong><span id="summaryStatus">正在检测应用环境</span></div>
+          <button class="btn" data-open="sites">网站管理</button><button class="btn" data-open="files">文件管理</button><button class="btn" data-open="environment">运行环境</button><button class="btn primary-sm" data-open="templates">＋ 安装应用</button>
+        </div>
         <section class="overview" aria-label="资源概览">
           <article class="card metric cpu-card">
             <div class="card-head">
@@ -153,8 +162,8 @@
               <svg id="trendChart" viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="CPU 与内存使用率趋势图">
                 <defs>
                   <linearGradient id="cpuFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#54e3c4" stop-opacity="0.26"/>
-                    <stop offset="100%" stop-color="#54e3c4" stop-opacity="0"/>
+                    <stop offset="0%" stop-color="#0ba584" stop-opacity="0.26"/>
+                    <stop offset="100%" stop-color="#0ba584" stop-opacity="0"/>
                   </linearGradient>
                 </defs>
                 <g class="chart-grid">
@@ -187,7 +196,7 @@
         <section class="card stack" aria-label="每周可用性安全报表">
           <div class="card-head">
             <div>
-              <span class="eyebrow">WEEKLY REPORT</span>
+              <span class="eyebrow">每周报告</span>
               <p class="metric-note" id="reportPeriod">最近 7 天可用性与安全报表</p>
             </div>
             <button class="btn small" id="reportRefreshBtn" type="button">刷新报表</button>
@@ -379,7 +388,7 @@
 
       <!-- Docker -->
       <section class="panel" id="panel-docker" data-panel="docker" role="tabpanel" hidden>
-        <div class="shop-switch"><button type="button" class="btn on" id="dockerMarketBtn" aria-controls="dockerShop" aria-expanded="false">Docker 商店</button><span class="hint">查看可安装的镜像、端口和数据卷</span></div>
+        <div id="engineStatus"></div><div class="shop-switch"><button type="button" class="btn on" id="dockerMarketBtn" aria-controls="dockerShop" aria-expanded="false">Docker 商店</button><span class="hint">查看可安装的镜像、端口和数据卷</span></div>
         <div id="dockerShop" class="shop" hidden></div>
         <div class="card stack">
           <div class="card-head">

@@ -12,7 +12,7 @@ import {callShop, createShelf, createShopEngine, freePort, SHOP_SOCKET} from '..
 import {workerServer} from '../scripts/shop-worker.mjs';
 
 const cid='7'.repeat(64);
-const payloadFor=({id,port})=>({id,port,tag:bundled[id].tag,digest:bundled[id].digest});
+const payloadFor=({id,port,secret})=>({id,port,...(secret?{password:'only-a-test-123456'}:{}),tag:bundled[id].tag,digest:bundled[id].digest});
 const payload=payloadFor(recipe('kuma'));
 function fake({badStart,info,existing,preflight}={}) {
   const calls=[], state=new Map();
@@ -36,10 +36,10 @@ function fake({badStart,info,existing,preflight}={}) {
     if(cmd==='volume'&&op==='inspect')return 'someone-else';
     return '';
   };
-  return {calls,state,engine:createShopEngine({docker,arch:'x64',probe:preflight|| (async()=>{})})};
+  return {calls,state,engine:createShopEngine({docker,copy:async()=>{},arch:'x64',probe:preflight|| (async()=>{})})};
 }
-test('商店：八种镜像按精确摘要部署，回环绑定，无特权、宿主路径和共享套接字',async()=>{
-  assert.equal(RECIPES.length,8);
+test('商店：所有镜像按精确摘要部署，回环绑定，无特权、宿主路径和共享套接字',async()=>{
+  assert.equal(RECIPES.length,20);
   for(const app of RECIPES) {
     const {engine,calls}=fake();
     const body=payloadFor(app);
@@ -47,7 +47,8 @@ test('商店：八种镜像按精确摘要部署，回环绑定，无特权、�
     assert.equal(result.ok,true);
     const args=calls.find(a=>a[1]==='create'&&a[0]==='container');
     assert.ok(args.includes('127.0.0.1:'+app.port+':'+app.target));
-    assert.equal(args.at(-1),app.image+'@'+body.digest);
+    assert.equal(args.at(app.id==='redis'?-3:-1),app.image+'@'+body.digest);
+    assert.ok(!args.join(' ').includes('only-a-test-123456'));
     assert.doesNotMatch(args.join(' '),/latest|privileged|docker\.sock|type=bind|--pid=host/);
     assert.equal(args.filter(v=>v.startsWith('type=volume,')).length,app.mounts.length);
     assert.equal((await engine({op:'list'})).containers[app.id].state,'running');
@@ -109,7 +110,7 @@ test('商店：HTTP 鉴权、只读、无服务时拒绝执行',async t=>{
   t.after(()=>p.close());
   assert.equal((await p.request('/api/shop',{auth:false})).status,401);
   const list=(await p.request('/api/shop')).data;
-  assert.equal(list.ready,false);assert.equal(list.apps.length,8);
+  assert.equal(list.ready,false);assert.equal(list.apps.length,RECIPES.length);
   assert.equal((await p.issueConfirm('shop.install',payload)).status,403);
   const q=await startPanel({env:{PANEL_ENABLE_WRITES:'1'}});
   t.after(()=>q.close());

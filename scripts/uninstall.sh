@@ -24,6 +24,12 @@ fi
 if command -v systemctl >/dev/null 2>&1; then
   echo "[1/4] 停止并禁用 ${SERVICE_NAME}"
   systemctl disable --now "${SERVICE_NAME}" 2>/dev/null || true
+  if [ -f /etc/systemd/system/litepanel.service.d/managed-shop.conf ]; then
+    systemctl disable --now litepanel-setup.path litepanel-shop.service || true
+    systemctl stop litepanel-setup.service || true
+    rm -f /etc/systemd/system/litepanel.service.d/managed-shop.conf /etc/systemd/system/litepanel-setup.{path,service} /etc/systemd/system/litepanel-shop.service /etc/tmpfiles.d/litepanel-setup.conf
+    echo '保留独立用户的 Docker 引擎及应用数据。'
+  fi
   if [ -f "${UNIT_FILE}" ]; then
     rm -f "${UNIT_FILE}"
     systemctl daemon-reload

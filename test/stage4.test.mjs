@@ -21,7 +21,7 @@ test('Fleet：节点令牌加密封存、单节点离线隔离、版本/告警/�
   const origin = (url) => { const u = new URL(url); return u.origin; };
   const payloads = {
     'http://node-a.test': {
-      meta: { version: '3.0.0-rc.2', hostname: 'a', writeEnabled: false },
+      meta: { version: '3.1.0-rc.1', hostname: 'a', writeEnabled: false },
       stats: { cpu: { usage: 12.5 }, memory: { usage: 34.5 }, disk: { usage: 56.5 } },
       alerts: { enabled: true, active: [] },
       caddy: { enabled: true, certificates: [{ file: '/etc/caddy/a.pem', daysLeft: 60, expired: false }] },
@@ -49,7 +49,7 @@ test('Fleet：节点令牌加密封存、单节点离线隔离、版本/告警/�
 
   const fleet = createFleet({
     file: path.join(dir, 'fleet.json'), keyFile: path.join(dir, 'fleet.key'),
-    intervalSec: 60, timeoutMs: 2000, centerVersion: '3.0.0-rc.2', fetchImpl,
+    intervalSec: 60, timeoutMs: 2000, centerVersion: '3.1.0-rc.1', fetchImpl,
   });
   await fleet.init();
   assert.equal(fleet.status().enabled, false);
@@ -139,7 +139,7 @@ test('Fleet API：写模式下的接入/更新/移除需确认并写入审计，
   const initial = await panel.request('/api/fleet');
   assert.equal(initial.status, 200);
   assert.equal(initial.data.enabled, false);
-  assert.equal(initial.data.centerVersion, '3.0.0-rc.2');
+  assert.equal(initial.data.centerVersion, '3.1.0-rc.1');
 
   const token = 'fleet-node-token-abcdefgh';
   const payload = { op: 'add', name: '东京节点', url: 'http://127.0.0.1:9', token };

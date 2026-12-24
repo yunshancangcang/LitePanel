@@ -25,8 +25,8 @@ for required in package.json server.mjs index.html app.js styles.css README.md s
 done
 
 VERSION="$("${NODE_BIN}" -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).version" "${SRC_DIR}/package.json")"
-if [ "${VERSION}" != "3.0.0-rc.2" ]; then
-  echo "提示：当前包版本为 ${VERSION}（预期 3.0.0-rc.2）"
+if [ "${VERSION}" != "3.1.0-rc.1" ]; then
+  echo "提示：当前包版本为 ${VERSION}（预期 3.1.0-rc.1）"
 fi
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/litepanel-release.XXXXXX")"

@@ -30,7 +30,7 @@ export function makeFakeRunner(handlers = {}) {
 }
 
 export async function startPanel({
-  env = {}, runner, shopTransport, token = 'test-token-0123456789abcdef', now, rootDir = ROOT, cleanupDir, logger, platform,
+  env = {}, runner, shopTransport, envTransport, token = 'test-token-0123456789abcdef', now, rootDir = ROOT, cleanupDir, logger, platform,
 } = {}) {
   let dataDir = env.PANEL_DATA_DIR;
   let ownDir = null;
@@ -45,7 +45,7 @@ export async function startPanel({
     runner,
     now,
     logger: logger || { error() {}, log() {} },
-    platform, shopTransport,
+    platform, shopTransport, envTransport,
   });
   await new Promise((resolve, reject) => {
     panel.server.once('error', reject);

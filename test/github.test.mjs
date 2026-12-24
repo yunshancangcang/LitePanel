@@ -14,9 +14,9 @@ test('就绪探针只显示运行版本，业务接口仍需鉴权',async t=>{
   assert.deepEqual(result.data,{ready:true,version:JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version});
   assert.equal((await p.request('/api/meta',{auth:false})).status,401);
 });
-test('GitHub 上传只允许本人私有仓库，拒绝公开目标及错误账号',async()=>{
+test('GitHub 上传只允许本人指定仓库，拒绝错误仓库及账号',async()=>{
   await assert.rejects(sync({},async()=>({login:'other'})),/账号/);
-  await assert.rejects(sync({},async url=>url==='user'?{login:'yunshancangcang'}:{full_name:'yunshancangcang/LitePanel',private:false}),/私有/);
+  await assert.rejects(sync({},async url=>url==='user'?{login:'yunshancangcang'}:{full_name:'yunshancangcang/Other',private:false,default_branch:'main'}),/指定/);
 });
 test('模拟 GitHub 建仓、带父提交的增量非强制更新和回读',async()=>{
   let head='abc',created=false,changed=0;
